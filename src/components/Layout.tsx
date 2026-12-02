@@ -258,7 +258,7 @@ export default function Layout() {
               <span className="hidden min-[400px]:inline">Local</span>
             </span>
             {langSelect('lang-select', 'hidden lg:block')}
-            {langSelect('lang-select-mobile', 'block w-[72px] lg:hidden')}
+            {langSelect('lang-select-mobile', 'block w-[100px] lg:hidden')}
             <ThemeToggle />
           </div>
         </div>
