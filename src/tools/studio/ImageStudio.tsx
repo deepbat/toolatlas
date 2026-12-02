@@ -403,7 +403,7 @@ function Passport() {
       {s.img && (
         <Panel title="2. Frame the photo" description="Drag the picture to move it. Use the zoom slider to size the face. The green guide is only a rough aid.">
           <div className="grid gap-5 md:grid-cols-[minmax(0,320px)_1fr]">
-            <canvas ref={cv} onPointerDown={down} onPointerMove={move} onPointerUp={() => (drag.current = null)} aria-label="Photo preview. Drag to reposition." data-testid="passport-canvas" className="mx-auto w-full max-w-[320px] cursor-grab touch-none border border-line" style={{ aspectRatio: `${mmW}/${mmH}` }} />
+            <canvas ref={cv} onPointerDown={down} onPointerMove={move} onPointerUp={() => (drag.current = null)} aria-label="Photo preview. Drag to reposition." data-testid="passport-canvas" className="mx-auto w-full max-w-[320px] cursor-grab touch-pinch-zoom border border-line" style={{ aspectRatio: `${mmW}/${mmH}` }} />
             <div className="space-y-4">
               <Field label="Photo size" htmlFor="p-s"><Select id="p-s" value={preset} onChange={(e) => setPreset(e.target.value)}>{PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</Select></Field>
               {preset === 'custom' && <Grid><Field label="Width (mm)" htmlFor="p-w"><Input id="p-w" inputMode="decimal" value={cw} onChange={(e) => setCw(e.target.value)} /></Field><Field label="Height (mm)" htmlFor="p-h"><Input id="p-h" inputMode="decimal" value={chh} onChange={(e) => setChh(e.target.value)} /></Field></Grid>}
@@ -603,7 +603,7 @@ function Annotate() {
               <Field label={`Size: ${width}`} htmlFor="a-w"><input id="a-w" type="range" min={2} max={24} value={width} onChange={(e) => setWidth(Number(e.target.value))} className="w-full" /></Field>
               {tool === 'text' && <Field label="Text to place" htmlFor="a-t"><Input id="a-t" value={text} onChange={(e) => setText(e.target.value)} maxLength={200} /></Field>}
             </Grid>
-            <canvas ref={cv} onPointerDown={down} onPointerMove={move} onPointerUp={up} aria-label="Image canvas. Draw with the selected tool." data-testid="annotate-canvas" className="mx-auto max-h-[32rem] w-auto max-w-full cursor-crosshair touch-none border border-line" />
+            <canvas ref={cv} onPointerDown={down} onPointerMove={move} onPointerUp={up} aria-label="Image canvas. Draw with the selected tool." data-testid="annotate-canvas" className="mx-auto max-h-[32rem] w-auto max-w-full cursor-crosshair touch-pinch-zoom border border-line" />
             <details className="border border-line p-3">
               <summary className="cursor-pointer text-sm font-medium">Basic edits: rotate, flip, light and crop</summary>
               <div className="mt-3 space-y-3">

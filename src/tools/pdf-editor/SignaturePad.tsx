@@ -112,7 +112,7 @@ export default function SignaturePad({
             width={560}
             height={200}
             data-testid="signature-canvas"
-            className="w-full touch-none border border-line bg-white"
+            className="w-full touch-pinch-zoom border border-line bg-white"
             onPointerDown={(e) => {
               if (tab !== 'draw') return;
               drawing.current = true;

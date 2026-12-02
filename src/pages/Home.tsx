@@ -134,26 +134,39 @@ export default function HomePage() {
   const popular = MOST_USED.map((id) => TOOL_MAP[id]).filter(Boolean);
 
   return (
-    <div className="mx-auto w-full max-w-[1100px] space-y-12 px-4 pb-16 pt-8 sm:px-8 sm:pt-12">
-      <section className="space-y-6">
-        <div className="chip normal-case" style={{ background: 'rgb(var(--yellow))', color: '#111' }}>
+    <div className="mx-auto w-full max-w-[1100px] space-y-8 px-4 pb-16 pt-4 sm:space-y-12 sm:px-8 sm:pt-12">
+      <section className="space-y-3 sm:space-y-6">
+        <div className="chip normal-case max-sm:!hidden" style={{ background: 'rgb(var(--yellow))', color: '#111' }}>
           <span className="mr-2 inline-block h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />
           Runs in your browser
         </div>
         <div>
-          <h1 className="text-[clamp(44px,9vw,84px)]">Everything you need.</h1>
-          <p className="mt-3 text-[clamp(22px,4vw,34px)] font-black uppercase leading-none tracking-tight">
+          <h1 className="text-[clamp(36px,9vw,84px)]">Everything you need.</h1>
+          <p className="mt-2 text-[clamp(18px,4vw,34px)] font-black uppercase leading-none tracking-tight">
             Right in your <span className="mark-yellow">browser.</span>
           </p>
         </div>
-        <p className="max-w-xl text-[17px] leading-snug text-soft">
+        <p className="hidden max-w-xl text-[17px] sm:block lg:hidden leading-snug text-soft">
           PDFs. Images. Calculators. Forms. <strong className="text-fg">All processed directly inside your browser</strong>, your files never leave this device.
         </p>
-        <div className="flex flex-wrap gap-3">
+        <div className="hidden flex-wrap gap-3 sm:flex lg:hidden">
           <Link to="/tools" className="btn-yellow">Browse all tools</Link>
           <Link to="/contact" className="btn-white"><Mail className="h-4 w-4" aria-hidden="true" />Contact</Link>
         </div>
       </section>
+
+      <nav aria-label="Categories" className="-mt-3 space-y-2 sm:mt-0 sm:space-y-3">
+        <p className="mono text-[11px] font-bold uppercase tracking-wide text-muted">Categories</p>
+        <div className="grid grid-cols-2 gap-2 sm:gap-2.5 sm:grid-cols-5">
+          {DRAWERS.map((d) => (
+            <a key={d.id} href={`#drawer-${d.id}`} className="brut brut-hover flex min-h-[44px] items-center gap-2 p-2.5 text-fg">
+              <span className="mono text-[11px] font-bold">{d.num}</span>
+              <span className="min-w-0 flex-1 text-[13px] font-black leading-tight">{d.title}</span>
+              <span className="text-[11px] font-bold text-muted">{d.ids.length}</span>
+            </a>
+          ))}
+        </div>
+      </nav>
 
       <section
         aria-label="Drop a file"

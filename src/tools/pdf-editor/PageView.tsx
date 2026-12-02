@@ -570,7 +570,7 @@ export default function PageView(props: PageViewProps) {
       <div
         ref={layerRef}
         data-testid={`overlay-${pageIndex + 1}`}
-        className="absolute inset-0 z-10 touch-none"
+        className="absolute inset-0 z-10 touch-pinch-zoom"
         style={{ cursor }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

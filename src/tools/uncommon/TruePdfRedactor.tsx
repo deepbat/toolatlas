@@ -210,7 +210,7 @@ export default function TruePdfRedactor() {
           }
         >
           <div
-            className="relative mx-auto w-fit max-w-full cursor-crosshair select-none touch-none border border-line bg-white"
+            className="relative mx-auto w-fit max-w-full cursor-crosshair select-none touch-pinch-zoom border border-line bg-white"
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               const pt = relPos(e);
