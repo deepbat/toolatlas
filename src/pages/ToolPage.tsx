@@ -119,8 +119,6 @@ export default function ToolPage() {
         <p className="mb-3 inline-block border border-line px-3 py-2 text-[10px] text-accent">100% local processing · Your inputs and files are not uploaded</p><WorkspaceBridge key={tool.id} id={tool.id}/><ShareState key={tool.id+"-share"} id={tool.id} enabled={["calculators","converters","date","text"].includes(tool.category) && !["signature-maker","list-cleaner"].includes(tool.id)}/><div data-workspace><Suspense fallback={<ToolSkeleton />}>
           {Component ? <Component key={tool.id} /> : <ToolSkeleton />}
         </Suspense></div>
-
-        <aside className="ad-space" aria-label="Reserved advertising space">FUTURE AD SPACE · NO ADS ARE ENABLED</aside>
         <div className="no-print mt-8 space-y-6">
           <Note>
             <span className="font-semibold text-fg">Private by design.</span> This tool runs entirely

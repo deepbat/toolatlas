@@ -3,33 +3,33 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import OfflineBanner from './OfflineBanner';
 import { LANGS, useT, type Lang } from '../lib/i18n';
-import { Github, Menu, Moon, Search, Sun, X } from 'lucide-react';
+import {
+  Clock, FileText, Globe, Grid2x2, Home, Image as ImageIcon, Mail, Moon, Music, Repeat, Search, Settings,
+  ShieldCheck, Star, Sun, Type, Video, Wrench, Info, WifiOff,
+} from 'lucide-react';
 import { TOOLS } from '../lib/catalog';
-import { SECTIONS } from '../lib/sections';
+import { SECTIONS, sectionTools, type SectionId } from '../lib/sections';
 import { useApp } from '../lib/store';
-import { cn } from '../lib/utils';
 import SearchDialog from './SearchDialog';
 
 const GITHUB_URL = 'https://github.com/deepbat/toolatlas';
 
-function navClass({ isActive }: { isActive: boolean }): string {
-  return cn(
-    'text-[12px] transition',
-    isActive ? 'text-accent' : 'text-soft hover:text-fg'
-  );
-}
+const SECTION_ICON: Record<SectionId, typeof Home> = {
+  pdf: FileText, image: ImageIcon, video: Video, audio: Music, text: Type, converter: Repeat, web: Globe, utilities: Wrench,
+};
+const SECTION_HUE: Record<SectionId, string> = {
+  pdf: '--cat-pdf', image: '--cat-image', video: '--cat-generators', audio: '--cat-date',
+  text: '--cat-text', converter: '--cat-converters', web: '--cat-internet', utilities: '--cat-productivity',
+};
 
-function Brand() {
+function Brand({ className = '' }: { className?: string }) {
   return (
-    <Link to="/" className="flex shrink-0 items-center gap-3" aria-label="Deepak's Tool home">
-      <span className="relative flex h-8 w-8 items-center justify-center border border-accent bg-accent/10">
-        <span className="font-mono text-[11px] font-semibold tracking-tight text-accent">DT</span>
+    <Link to="/" className={`flex shrink-0 items-center gap-2.5 ${className}`} aria-label="Deepak's Tool home">
+      <span className="grid h-8 w-8 grid-cols-2 gap-[3px] rounded-md border-2 border-line bg-surface p-[3px]" aria-hidden="true">
+        <i className="rounded-[2px] bg-[#4d6fff]" /><i className="rounded-[2px] bg-[#ff6b5e]" />
+        <i className="rounded-[2px] bg-[#ffd84d]" /><i className="rounded-[2px] bg-[#5ce1a3]" />
       </span>
-      <span className="hidden flex-col gap-1 leading-none min-[340px]:flex">
-        <span className="font-mono text-[12px] font-semibold uppercase tracking-wide2 text-fg">
-          Deepak's <span className="text-accent">Tool</span>
-        </span>
-      </span>
+      <span className="text-[15px] font-black uppercase leading-none tracking-tight text-fg sm:text-[17px] max-[380px]:text-[13px]">Deepak's Tool</span>
     </Link>
   );
 }
@@ -41,13 +41,74 @@ function ThemeToggle() {
     <button
       type="button"
       onClick={() => setTheme(dark ? 'light' : 'dark')}
-      className="inline-flex h-8 items-center gap-2 border border-line px-2.5 font-mono text-[10px] font-semibold uppercase tracking-label text-muted transition hover:border-accent hover:text-accent"
+      className="brut-sm brut-hover flex h-9 w-9 items-center justify-center"
       aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
       title={dark ? 'Light theme' : 'Dark theme'}
     >
-      {dark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-      <span className="">{dark ? 'Light' : 'Dark'}</span>
+      {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
     </button>
+  );
+}
+
+function Sidebar({ onSearch }: { onSearch: () => void }) {
+  const { t } = useT();
+  const link = ({ isActive }: { isActive: boolean }) => `side-link${isActive ? ' is-active' : ''}`;
+  return (
+    <aside className="shell-side fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col lg:flex" aria-label="Sidebar">
+      <div className="px-4 pb-3 pt-4"><Brand /></div>
+      <div className="px-3 pb-3">
+        <button
+          type="button"
+          onClick={onSearch}
+          className="brut-sm flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold"
+          aria-label="Search tools"
+        >
+          <Search className="h-4 w-4" aria-hidden="true" />
+          <span className="flex-1 text-center">Search everything</span>
+          <span className="kbd inline-flex">Ctrl K</span>
+        </button>
+      </div>
+      <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3 pb-3" aria-label="Primary">
+        <NavLink to="/" end className={link}><Home className="h-4 w-4" />Home</NavLink>
+        <NavLink to="/tools" end className={link}><Grid2x2 className="h-4 w-4" />{t('allTools')}</NavLink>
+        <NavLink to="/recent" className={link}><Clock className="h-4 w-4" />{t('recent')}</NavLink>
+        <NavLink to="/favorites" className={link}><Star className="h-4 w-4" />{t('favourites')}</NavLink>
+        <p className="mono px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-wide text-muted">Tools</p>
+        {SECTIONS.map((section) => {
+          const count = sectionTools(section.id).length;
+          if (!count) return null;
+          const Icon = SECTION_ICON[section.id];
+          return (
+            <NavLink key={section.id} to={`/${section.id}`} className={link}>
+              <span className="cat-icon" style={{ ['--c' as string]: `var(${SECTION_HUE[section.id]})` }}><Icon className="h-3.5 w-3.5" /></span>
+              <span className="flex-1">{section.shortName}</span>
+              <span className="mono text-[11px] font-bold opacity-60">{count}</span>
+            </NavLink>
+          );
+        })}
+      </nav>
+      <div className="space-y-0.5 border-t-2 border-line px-3 py-3">
+        <NavLink to="/contact" className={link}><Mail className="h-4 w-4" />Contact</NavLink>
+        <NavLink to="/privacy" className={link}><ShieldCheck className="h-4 w-4" />Privacy</NavLink>
+        <NavLink to="/offline" className={link}><WifiOff className="h-4 w-4" />{t('offline')}</NavLink>
+        <NavLink to="/settings" className={link}><Settings className="h-4 w-4" />Settings</NavLink>
+        <NavLink to="/about" className={link}><Info className="h-4 w-4" />{t('about')}</NavLink>
+      </div>
+    </aside>
+  );
+}
+
+function TabBar({ onSearch }: { onSearch: () => void }) {
+  const { t } = useT();
+  const tab = ({ isActive }: { isActive: boolean }) => 'tab' + (isActive ? ' is-active' : '');
+  return (
+    <nav className="tabbar" aria-label="Mobile">
+      <NavLink to="/" end className={tab}><Home className="h-5 w-5" />Home</NavLink>
+      <NavLink to="/tools" end className={tab}><Grid2x2 className="h-5 w-5" />{t('allTools')}</NavLink>
+      <button type="button" onClick={onSearch} className="tab-search" aria-label="Search tools"><Search className="h-5 w-5" /></button>
+      <NavLink to="/recent" className={tab}><Clock className="h-5 w-5" />Recent</NavLink>
+      <NavLink to="/settings" className={tab}><Settings className="h-5 w-5" />Settings</NavLink>
+    </nav>
   );
 }
 
@@ -55,7 +116,7 @@ function Footer() {
   const { t } = useT();
   const year = new Date().getFullYear();
   return (
-    <footer className="border-t border-line bg-surface/40">
+    <footer className="border-t-2 border-line bg-raised">
       <div className="container-page py-14">
         <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
@@ -133,14 +194,12 @@ function Footer() {
 }
 
 export default function Layout() {
-  const { t, lang, setLang } = useT();
+  const { lang, setLang, t } = useT();
   const [searchOpen, setSearchOpen] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    setMobileOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -154,143 +213,64 @@ export default function Layout() {
       } else if (event.key === '/' && !typing) {
         event.preventDefault();
         setSearchOpen(true);
-      } else if (event.key === 'Escape') {
-        setMobileOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const langSelect = (testId: string, cls: string) => (
+    <select
+      value={lang}
+      onChange={(e) => setLang(e.target.value as Lang)}
+      aria-label={t('language')}
+      data-testid={testId}
+      className={`brut-sm h-9 px-1.5 text-xs font-bold ${cls}`}
+    >
+      {LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+    </select>
+  );
+
   return (
-    <div className="flex min-h-dvh flex-col">
-      <div className="grain" aria-hidden="true" />
+    <div className="has-side flex min-h-dvh flex-col">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:border focus:border-accent focus:bg-surface focus:px-3 focus:py-2 focus:text-sm"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:border-2 focus:border-line focus:bg-surface focus:px-3 focus:py-2 focus:text-sm"
       >
         Skip to content
       </a>
 
+      <Sidebar onSearch={() => setSearchOpen(true)} />
+
       <OfflineBanner />
-      <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur-xl">
-        <div className="container-page flex h-16 min-w-0 items-center gap-2 sm:gap-5">
-          <Brand />
-
-          <nav className="ml-2 hidden items-center gap-6 md:flex" aria-label="Primary">
-            <NavLink to="/tools" className={navClass} end>
-              {t('allTools')}
-            </NavLink>
-            <NavLink to="/categories" className={navClass}>
-              {t('categories')}
-            </NavLink>
-            <NavLink to="/favorites" className={navClass}>
-              {t('favourites')}
-            </NavLink>
-            <NavLink to="/about" className={navClass}>
-              {t('about')}
-            </NavLink>
-          </nav>
-
-          <span className="ml-auto hidden items-center gap-2 border border-line px-3 py-2 font-mono text-[10px] uppercase tracking-label text-accent lg:inline-flex">
-            <span className="h-1.5 w-1.5 animate-pulse-dot bg-accent" aria-hidden="true" />
-            {TOOLS.length} tools live
-          </span>
-
-          <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2 lg:ml-0">
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              className="hidden h-8 items-center gap-2 border border-line px-2.5 font-mono text-[10px] uppercase tracking-label text-muted transition hover:border-accent hover:text-accent sm:flex"
-              aria-label="Search tools"
-            >
-              <Search className="h-3.5 w-3.5" />
-              <span className="hidden lg:inline">{t('search')}</span>
-              <span className="kbd hidden lg:inline-flex">⌘K</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              className="flex h-8 w-8 items-center justify-center border border-line text-muted transition hover:border-accent hover:text-accent sm:hidden"
-              aria-label="Search tools"
-            >
-              <Search className="h-3.5 w-3.5" />
-            </button>
-            <select
-              value={lang}
-              onChange={(e) => setLang(e.target.value as Lang)}
-              aria-label={t('language')}
-              data-testid="lang-select"
-              className="hidden h-8 border border-line bg-bg px-1.5 font-mono text-[10px] text-muted transition hover:border-accent hover:text-accent sm:block"
-            >
-              {LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-            </select>
+      <header className="sticky top-0 z-20 border-b-2 border-line bg-bg">
+        <div className="flex h-14 min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-8">
+          <Brand className="lg:hidden" />
+          <div className="mono hidden items-center gap-4 text-[11px] font-bold uppercase tracking-wide lg:flex">
+            <span>Dashboard</span>
+            <span className="h-4 w-0.5 bg-fg" aria-hidden="true" />
+            <span><span className="kbd mr-1.5 inline-flex">Ctrl</span><span className="kbd mr-1.5 inline-flex">K</span>search</span>
+            <span className="text-muted">{TOOLS.length} tools live</span>
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            <span className="mono flex h-9 items-center gap-2 rounded-md border-2 border-line bg-[#5ce1a3] px-2 text-[11px] font-black uppercase tracking-wide text-black shadow-[2px_2px_0_rgb(var(--shadow-c))]">
+              <span className="h-2 w-2 rounded-full border-2 border-black bg-white" aria-hidden="true" />
+              <span className="hidden min-[400px]:inline">Local</span>
+            </span>
+            {langSelect('lang-select', 'hidden lg:block')}
+            {langSelect('lang-select-mobile', 'block w-[72px] lg:hidden')}
             <ThemeToggle />
-            <a
-              href={GITHUB_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="hidden h-8 w-8 items-center justify-center border border-line text-muted transition hover:border-accent hover:text-accent sm:flex"
-              aria-label="Deepak's Tool on GitHub"
-            >
-              <Github className="h-3.5 w-3.5" />
-            </a>
-            <button
-              type="button"
-              onClick={() => setMobileOpen((open) => !open)}
-              className="flex h-8 w-8 items-center justify-center border border-line text-muted transition hover:border-accent hover:text-accent md:hidden"
-              aria-label="Toggle navigation"
-              aria-expanded={mobileOpen}
-            >
-              {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-            </button>
           </div>
         </div>
-
-        {mobileOpen && (
-          <div className="border-t border-line bg-bg/95 px-5 py-4 backdrop-blur animate-fade-in md:hidden">
-            <nav className="grid gap-1" aria-label="Mobile">
-              {[
-                { to: '/tools', label: t('allTools') },
-                { to: '/categories', label: t('categories') },
-                { to: '/favorites', label: t('favourites') },
-                { to: '/recent', label: t('recent') },
-                { to: '/workspaces', label: t('workspaces') },
-                { to: '/resources', label: t('freeApps') },
-                { to: '/offline', label: t('offline') },
-                { to: '/about', label: t('about') },
-              ].map((item, index) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex items-center gap-3 px-2 py-2 font-mono text-[11px] uppercase tracking-label transition',
-                      isActive ? 'text-accent' : 'text-muted hover:text-fg'
-                    )
-                  }
-                >
-                  <span className="text-[9px] opacity-50">{String(index + 1).padStart(2, '0')}</span>
-                  {item.label}
-                </NavLink>
-              ))}
-            </nav>
-            <label className="mt-3 flex items-center gap-3 px-2 font-mono text-[11px] uppercase tracking-label text-muted">
-              {t('language')}
-              <select value={lang} onChange={(e) => setLang(e.target.value as Lang)} data-testid="lang-select-mobile" className="h-9 border border-line bg-bg px-2 text-fg">
-                {LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-              </select>
-            </label>
-          </div>
-        )}
       </header>
 
-      <main id="main" className="flex-1 pb-12">
+      <main id="main" className="flex-1">
         <SEO /><Outlet />
       </main>
 
       <Footer />
+      <TabBar onSearch={() => setSearchOpen(true)} />
       <SearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>
   );
-                                                    }
+}

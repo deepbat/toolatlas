@@ -17,7 +17,7 @@ export default function OfflineBanner() {
     navigator.serviceWorker?.addEventListener('message',message);
     return () => { clearTimeout(timer);navigator.serviceWorker?.removeEventListener('message',message);window.removeEventListener('online', on); window.removeEventListener('offline', off); navigator.serviceWorker?.removeEventListener('controllerchange', changed); };
   }, []);
-  if(online&&!updated&&ready)return <div role="status" className="fixed bottom-4 left-4 right-4 z-50 flex items-center justify-between gap-3 border border-accent bg-surface p-3 text-xs shadow-lift sm:left-auto sm:max-w-sm">Ready for offline use. This release is saved on your device.<button aria-label="Dismiss offline notice" onClick={()=>setReady(false)}>×</button></div>;
+  if(online&&!updated&&ready)return <div role="status" className="fixed bottom-[88px] left-4 right-4 z-50 flex items-center justify-between gap-3 rounded-lg border-2 border-line bg-surface p-3 text-xs font-bold shadow-brut lg:bottom-4 lg:left-auto lg:max-w-sm">Ready for offline use. This release is saved on your device.<button aria-label="Dismiss offline notice" onClick={()=>setReady(false)}>×</button></div>;
   if (online && !updated) return null;
   return (
     <div role="status" data-testid="offline-banner" className="border-b border-line bg-raised px-5 py-2 text-center text-sm text-fg">
