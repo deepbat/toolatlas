@@ -236,11 +236,6 @@ export default function HomePage() {
             className="w-full py-2.5 pl-10 pr-4 text-sm text-fg"
           />
         </div>
-        <div className="flex flex-wrap gap-2">
-          {DRAWERS.map((d) => (
-            <a key={d.id} href={`#drawer-${d.id}`} className="chip hover:bg-[rgb(var(--yellow))] hover:text-black">{d.num} {d.title}</a>
-          ))}
-        </div>
       </div>
 
       <div className="space-y-10">
