@@ -126,7 +126,7 @@ export default function Signature() {
           height="300"
           aria-label="Signature drawing canvas"
           data-testid="signature-canvas"
-          className="my-4 w-full touch-none border border-line"
+          className="my-4 w-full touch-pinch-zoom border border-line"
           style={{
             backgroundColor: "#fff",
             backgroundImage:

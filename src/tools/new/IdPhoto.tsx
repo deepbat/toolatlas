@@ -188,7 +188,7 @@ export default function IdPhoto() {
               <canvas
                 ref={cv}
                 aria-label="ID photo crop preview"
-                className="mx-auto max-h-96 max-w-full touch-none border border-line"
+                className="mx-auto max-h-96 max-w-full touch-pinch-zoom border border-line"
                 data-testid="id-photo-canvas"
                 onPointerDown={(e) => {
                   e.currentTarget.setPointerCapture(e.pointerId);

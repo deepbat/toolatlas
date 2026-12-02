@@ -220,7 +220,7 @@ export default function ScreenshotMockup() {
             ))}
           </div>
           <div
-            className="relative mx-auto w-fit max-w-full cursor-crosshair select-none touch-none"
+            className="relative mx-auto w-fit max-w-full cursor-crosshair select-none touch-pinch-zoom"
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               const pt = relPosOnImage(e);
