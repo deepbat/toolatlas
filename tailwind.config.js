@@ -20,8 +20,8 @@ export default {
         warn: 'rgb(var(--warn) / <alpha-value>)',
       },
       fontFamily: {
-        sans: ['"Inter Variable"', '"Helvetica Neue"', 'Arial', 'system-ui', 'sans-serif'],
-        display: ['"Inter Variable"', '"Helvetica Neue"', 'Arial', 'system-ui', 'sans-serif'],
+        sans: ['"Inter"', '"Helvetica Neue"', 'Arial', 'system-ui', 'sans-serif'],
+        display: ['"Inter"', '"Helvetica Neue"', 'Arial', 'system-ui', 'sans-serif'],
         mono: ['ui-monospace', '"SF Mono"', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
       boxShadow: {
