@@ -25,12 +25,12 @@ function LaunchCard({ tool }: { tool: ToolMeta }) {
 
   return (
     <Tilt max={5}>
-    <div className="group relative flex h-full flex-col border border-line bg-surface/90 p-4 transition duration-300 ease-out hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-lift">
+    <div className="brut brut-hover group relative flex h-full flex-col p-4">
       <div className="flex items-start justify-between gap-2">
         <ToolGlyph
           tool={tool}
           accent={category.accent}
-          className="h-11 w-11 rounded-xl transition group-hover:border-accent/50"
+          className="h-11 w-11 rounded-md"
           emojiClassName="text-[22px]"
         />
         <button
@@ -56,7 +56,7 @@ function LaunchCard({ tool }: { tool: ToolMeta }) {
         </div>
         <Link
           to={`/tools/${tool.id}`}
-          className="inline-flex w-full items-center justify-center gap-1.5 border border-accent/40 bg-accent/10 px-3 py-2 font-mono text-[10px] font-semibold uppercase tracking-label text-accent transition hover:bg-accent hover:text-on-accent"
+          className="btn-yellow !w-full !px-3 !py-2 !text-[13px]"
           aria-label={`Open ${tool.name}`}
         >
           Open tool <ArrowRight className="h-3.5 w-3.5" />

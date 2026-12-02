@@ -99,7 +99,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     document.documentElement.classList.toggle('dark', resolvedTheme === 'dark');
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', resolvedTheme === 'dark' ? '#0f1720' : '#f7f8fa');
+      ?.setAttribute('content', resolvedTheme === 'dark' ? '#101010' : '#f4f0e8');
   }, [resolvedTheme]);
 
   const setTheme = useCallback((next: Theme) => {

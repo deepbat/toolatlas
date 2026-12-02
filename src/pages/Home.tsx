@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowUpRight, Search, ShieldCheck, Upload } from 'lucide-react';
-import { TOOL_MAP } from '../lib/catalog';
+import { ArrowUpRight, Mail, Plus, Search } from 'lucide-react';
+import { CATEGORY_MAP, TOOL_MAP } from '../lib/catalog';
 import { matchingTools, storeTransfer } from '../lib/platform';
 import type { ToolMeta } from '../lib/types';
-import DepthScene from '../components/DepthScene';
-import Tilt from '../components/Tilt';
-
+import { ToolGlyph } from '../components/Glyph';
 
 interface Drawer {
   id: string;
@@ -86,45 +84,42 @@ const DRAWERS: Drawer[] = [
 ];
 
 
+const FILE_KINDS = ['PDF', 'IMAGE', 'CSV', 'DOC', 'XLSX', 'TEXT', 'JSON', 'ZIP'];
+
+const MOST_USED = [
+  'pdf-editor', 'pdf-merge', 'pdf-compress', 'pdf-split', 'image-target-size', 'passport-photo',
+  'pvc-card-maker', 'pdf-unlock', 'image-to-pdf', 'pdf-to-word', 'image-ocr', 'income-tax-india',
+];
+
+function ToolTile({ tool }: { tool: ToolMeta }) {
+  const category = CATEGORY_MAP[tool.category];
+  return (
+    <Link to={`/tools/${tool.id}/`} className="brut brut-hover tool-tile group">
+      <div className="flex items-start gap-3">
+        <ToolGlyph tool={tool} accent={category.accent} className="h-10 w-10 shrink-0 rounded-md" emojiClassName="text-[20px]" />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-[15px] font-extrabold leading-tight text-fg">{tool.name}</h3>
+          <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-muted">{tool.description}</p>
+        </div>
+        <ArrowUpRight className="h-4 w-4 shrink-0 text-fg" aria-hidden="true" />
+      </div>
+    </Link>
+  );
+}
+
 export default function HomePage() {
   const nav = useNavigate();
   const [droppedFile, setDroppedFile] = useState<File | null>(null);
   const [matches, setMatches] = useState<ToolMeta[]>([]);
   const [query, setQuery] = useState('');
   const [dragActive, setDragActive] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-
-
-  /* Scroll-reveal: sections rise and un-tilt as they enter the viewport. The
-     hidden state is only applied by this effect, so no-JS and reduced-motion
-     visitors always see the fully rendered page. */
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    root.classList.add('reveal-ready');
-    const els = Array.from(root.querySelectorAll<HTMLElement>('[data-reveal]'));
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            (entry.target as HTMLElement).classList.add('is-in');
-            io.unobserve(entry.target);
-          }
-        }
-      },
-      { rootMargin: '0px 0px -6% 0px' }
-    );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, []);
-
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const handleFile = (file: File | undefined) => {
     if (!file) return;
     setDroppedFile(file);
     setMatches(matchingTools(file));
   };
-
 
   const openWithFile = async (toolId: string) => {
     if (!droppedFile) {
@@ -135,195 +130,125 @@ export default function HomePage() {
     nav(`/tools/${toolId}/?handoff=${token}`);
   };
 
-
   const normalizedQuery = query.trim().toLowerCase();
-
+  const popular = MOST_USED.map((id) => TOOL_MAP[id]).filter(Boolean);
 
   return (
-    <div ref={rootRef} className="container-page pt-6 pb-24 sm:pt-8 space-y-14">
-      {/* Telemetry + Hero on the 3D drafting stage */}
-      <section className="stage" data-reveal>
-        <DepthScene
-          onDrawerActivate={(drawer) => {
-            const target = DRAWERS[drawer];
-            if (!target) return;
-            document
-              .getElementById(`drawer-${target.id}`)
-              ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }}
-        />
-        <div className="relative z-10 space-y-6">
-        <div className="inline-flex items-center gap-2.5 border border-line bg-surface px-3 py-1.5 font-mono text-[10px] uppercase tracking-label text-muted">
-          <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse-dot" />
-          <ShieldCheck className="h-3.5 w-3.5 text-accent" />
-          <span>YOUR DIGITAL TOOLKIT · PRIVATE BY DESIGN</span>
+    <div className="mx-auto w-full max-w-[1100px] space-y-12 px-4 pb-16 pt-8 sm:px-8 sm:pt-12">
+      <section className="space-y-6">
+        <div className="chip normal-case" style={{ background: 'rgb(var(--yellow))', color: '#111' }}>
+          <span className="mr-2 inline-block h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />
+          Runs in your browser
         </div>
-
-
-        <div className="grid gap-8 lg:grid-cols-[1.2fr_1fr] lg:items-end">
-          <div className="space-y-4">
-            <h1 className="font-display text-4xl font-semibold tracking-tight text-fg sm:text-5xl">
-              Useful tools. Zero friction.
-            </h1>
-            <p className="max-w-xl text-base leading-relaxed text-muted">
-              A focused library for documents, images, calculations and everyday work. Find what you need, get it done, and keep your files on your device.
-            </p>
-          </div>
-
-
-          {/* Drop-First Workbench */}
-          <label
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragActive(true);
-            }}
-            onDragLeave={() => setDragActive(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragActive(false);
-              handleFile(e.dataTransfer.files?.[0]);
-            }}
-            className={[
-              'tray group flex cursor-pointer flex-col items-center justify-center border border-dashed px-6 py-8 text-center transition',
-              dragActive
-                ? 'tray-open border-accent bg-accent/10'
-                : 'border-line bg-surface hover:border-accent',
-            ].join(' ')}
-          >
-            <Upload className="h-5 w-5 text-accent transition group-hover:-translate-y-0.5" />
-            <span className="mt-3 font-display text-base font-semibold text-fg">
-              {droppedFile ? droppedFile.name : 'Drop a PDF, photo, or CSV here'}
-            </span>
-            <span className="mt-1 font-mono text-[10px] uppercase tracking-label text-muted">
-              {droppedFile
-                ? 'Select a matching local tool below'
-                : 'Instant local routing · stays on your device'}
-            </span>
-            <input
-              type="file"
-              className="sr-only"
-              onChange={(e) => handleFile(e.target.files?.[0])}
-            />
-          </label>
+        <div>
+          <h1 className="text-[clamp(44px,9vw,84px)]">Everything you need.</h1>
+          <p className="mt-3 text-[clamp(22px,4vw,34px)] font-black uppercase leading-none tracking-tight">
+            Right in your <span className="mark-yellow">browser.</span>
+          </p>
         </div>
+        <p className="max-w-xl text-[17px] leading-snug text-soft">
+          PDFs. Images. Calculators. Forms. <strong className="text-fg">All processed directly inside your browser</strong>, your files never leave this device.
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <Link to="/tools" className="btn-yellow">Browse all tools</Link>
+          <Link to="/contact" className="btn-white"><Mail className="h-4 w-4" aria-hidden="true" />Contact</Link>
+        </div>
+      </section>
 
+      <section
+        aria-label="Drop a file"
+        onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
+        onDragLeave={() => setDragActive(false)}
+        onDrop={(e) => { e.preventDefault(); setDragActive(false); handleFile(e.dataTransfer.files?.[0]); }}
+        className={`drop-card ${dragActive ? 'is-over' : ''}`}
+      >
+        <div className="drop-plus"><Plus className="h-9 w-9" strokeWidth={3} aria-hidden="true" /></div>
+        <h2 className="mt-5 text-[clamp(28px,5vw,40px)] font-black uppercase leading-none tracking-tight">
+          {droppedFile ? droppedFile.name : 'Drop anything'}
+        </h2>
+        <p className="mt-2 text-lg font-bold">
+          {droppedFile ? 'Pick a matching tool below.' : 'Drop a PDF, photo, or CSV here. We\u2019ll figure out what it is.'}
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {FILE_KINDS.map((k) => <span key={k} className="chip">{k}</span>)}
+        </div>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <button type="button" className="btn-black" onClick={() => inputRef.current?.click()}>Choose file</button>
+          <span className="mono flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide">
+            <span className="h-2 w-2 rounded-full border-2 border-black bg-emerald-400" aria-hidden="true" />
+            Nothing leaves this device
+          </span>
+        </div>
+        <input ref={inputRef} type="file" className="sr-only" onChange={(e) => handleFile(e.target.files?.[0])} />
 
         {droppedFile && (
-          <div className="border border-accent/50 bg-accent/5 p-5 space-y-3">
+          <div className="mt-5 space-y-3 rounded-lg border-2 border-black bg-white/80 p-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-label text-accent">
-                Ready for {droppedFile.name}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setDroppedFile(null);
-                  setMatches([]);
-                }}
-                className="font-mono text-[10px] uppercase tracking-label text-muted hover:text-fg"
-              >
-                Clear file
-              </button>
+              <p className="text-sm font-extrabold">Ready for {droppedFile.name}</p>
+              <button type="button" onClick={() => { setDroppedFile(null); setMatches([]); }} className="text-xs font-bold underline">Clear file</button>
             </div>
             <div className="flex flex-wrap gap-2">
-              {matches.length > 0 ? (
-                matches.map((tool) => (
-                  <button
-                    key={tool.id}
-                    type="button"
-                    onClick={() => void openWithFile(tool.id)}
-                    className="inline-flex items-center gap-1.5 border border-line bg-surface px-3.5 py-2 text-sm font-medium text-fg transition hover:border-accent hover:text-accent"
-                  >
-                    {tool.name}
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                  </button>
-                ))
-              ) : (
-                <p className="text-sm text-muted">
-                  No local tool matches this file type yet. Choose a tool directly below.
-                </p>
+              {matches.length > 0 ? matches.map((tool) => (
+                <button key={tool.id} type="button" onClick={() => void openWithFile(tool.id)} className="btn-white !px-3 !py-1.5 !text-sm">
+                  {tool.name}<ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )) : (
+                <p className="text-sm">No local tool matches this file type yet. Choose a tool directly below.</p>
               )}
             </div>
           </div>
         )}
-        </div>
       </section>
 
+      {!normalizedQuery && (
+      <section className="space-y-4">
+        <div>
+          <p className="mono text-[11px] font-bold uppercase tracking-wide text-muted">Most used</p>
+          <h2 className="text-2xl font-black">The tools people reach for every day</h2>
+        </div>
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+          {popular.map((tool) => <ToolTile key={tool.id} tool={tool} />)}
+        </div>
+      </section>
+      )}
 
-      {/* Instant filter + drawer index */}
-      <div className="flex flex-wrap items-center justify-between gap-4" data-reveal>
-        <div className="relative w-full sm:w-auto sm:min-w-[320px]">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="relative w-full sm:w-auto sm:min-w-[340px]">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg" aria-hidden="true" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter by job (e.g. bigha, cheque, redact, wifi, pvc)…"
+            placeholder="Filter by job (bigha, cheque, redact, pvc)"
             aria-label="Filter curated tools"
-            className="w-full border border-line bg-surface py-2.5 pl-10 pr-4 text-sm text-fg outline-none focus:border-accent"
+            className="w-full py-2.5 pl-10 pr-4 text-sm text-fg"
           />
         </div>
-        <div className="flex flex-wrap gap-3 font-mono text-[10px] uppercase tracking-label text-muted">
+        <div className="flex flex-wrap gap-2">
           {DRAWERS.map((d) => (
-            <a key={d.id} href={`#drawer-${d.id}`} className="hover:text-accent">
-              {d.num} {d.title}
-            </a>
+            <a key={d.id} href={`#drawer-${d.id}`} className="chip hover:bg-[rgb(var(--yellow))] hover:text-black">{d.num} {d.title}</a>
           ))}
-          <span className="scene-tip text-muted/70">· click a drawer in the scene to jump to it</span>
         </div>
       </div>
 
-
-      {/* Four Curated Drawers */}
-      <div className="space-y-14">
-        {DRAWERS.map((drawer) => {
+      <div className="space-y-10">
+        {DRAWERS.map((drawer, index) => {
           const items = drawer.ids
             .map((id) => TOOL_MAP[id])
             .filter(Boolean)
-            .filter(
-              (t) =>
-                !normalizedQuery ||
-                `${t.name} ${t.description} ${t.keywords.join(' ')}`
-                  .toLowerCase()
-                  .includes(normalizedQuery)
-            );
-
-
+            .filter((t) => !normalizedQuery || `${t.name} ${t.description} ${t.keywords.join(' ')}`.toLowerCase().includes(normalizedQuery));
           if (!items.length) return null;
-
-
+          const hues = ['--cat-pdf', '--cat-generators', '--cat-converters', '--cat-image', '--cat-productivity'];
           return (
-            <section key={drawer.id} id={`drawer-${drawer.id}`} className="space-y-5 scroll-mt-20" data-reveal>
-              <div className="plate-scene">
-                <div className="plate flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span className="font-mono text-xs font-semibold text-accent">{drawer.num}</span>
-                  <h2 className="font-display text-2xl font-semibold tracking-tight text-fg">
-                    {drawer.title}
-                  </h2>
-                  <span className="plate-handle" aria-hidden="true"><i /><i /><i /></span>
-                  <p className="w-full text-sm text-muted">{drawer.subtitle}</p>
+            <section key={drawer.id} id={`drawer-${drawer.id}`} className="cat-block scroll-mt-6" style={{ ['--c' as string]: `var(${hues[index % hues.length]})` }}>
+              <div className="cat-block-head">
+                <span className="num-tag">{drawer.num}</span>
+                <div className="min-w-0">
+                  <h2 className="text-xl font-black leading-tight">{drawer.title}</h2>
+                  <p className="text-[13px] leading-snug text-soft">{drawer.subtitle}</p>
                 </div>
               </div>
-
-
-              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-                {items.map((tool) => (
-                  <Tilt key={tool.id}>
-                    <Link
-                      to={`/tools/${tool.id}/`}
-                      className="card-3d group flex h-full flex-col justify-between border border-line bg-surface/85 p-5 transition"
-                    >
-                      <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="font-display text-base font-semibold tracking-tight text-fg group-hover:text-accent">
-                            {tool.name}
-                          </h3>
-                          <ArrowUpRight className="h-4 w-4 shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent" />
-                        </div>
-                        <p className="mt-2 text-sm leading-relaxed text-muted">{tool.description}</p>
-                      </div>
-                    </Link>
-                  </Tilt>
-                ))}
+              <div className="grid gap-3.5 p-4 sm:grid-cols-2 lg:grid-cols-3">
+                {items.map((tool) => <ToolTile key={tool.id} tool={tool} />)}
               </div>
             </section>
           );
@@ -331,4 +256,4 @@ export default function HomePage() {
       </div>
     </div>
   );
-                }
+}
