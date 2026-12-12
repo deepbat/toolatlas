@@ -1,60 +1,53 @@
-// Smoke checks for the eight uncommon tools added in the Nov 2026 curated
-// redesign, plus a full-catalogue load check. Run: npm run build && npm run test:demand
-import {chromium} from '@playwright/test';
-import {spawn} from 'node:child_process';
-import {mkdir, readFile} from 'node:fs/promises';
-import assert from 'node:assert/strict';
-const base=process.env.E2E_BASE_URL||'http://127.0.0.1:4173/toolatlas';let server;
-if(!process.env.E2E_BASE_URL){server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1'],{stdio:'ignore'});for(let i=0;i<100;i++){try{if((await fetch(base+'/')).ok)break}catch{}await new Promise(r=>setTimeout(r,100));}}
-const browser=await chromium.launch();const page=await browser.newPage({viewport:{width:393,height:800}});const errors=[];page.on('pageerror',e=>errors.push(e.message));await mkdir('test-artifacts/demand',{recursive:true});let n=0;
-async function go(id){await page.goto(base+'/tools/'+id+'/');await page.locator('h1').first().waitFor();await page.locator('[aria-label="Loading tool"]').waitFor({state:'hidden'}).catch(()=>{});}
-const UNCOMMON={
- 'doc-flatten-print':'Phone-Scan A4 Prepper',
- 'pdf-redaction-verify':'True PDF Redactor',
- 'cheque-overlay':'Bank Cheque Print Alignment',
- 'screenshot-mockup':'Screenshot Frame & Redact',
- 'subscription-burn':'Silent Drain Calculator',
- 'wifi-poster':'Guest Wi-Fi Printable Card',
- 'image-ocr':'Copy Text from Picture (OCR)',
- 'file-converter':'Local File Converter',
- 'pdf-delete-pages':'Delete PDF Pages',
- 'pdf-crop':'Crop PDF',
- 'pdf-header-footer':'PDF Header, Footer and Page Numbers',
- 'pdf-bates':'Bates Numbering for PDF',
- 'pdf-nup':'Multiple Pages per Sheet (N-up)',
- 'pdf-booklet':'PDF Booklet Maker',
- 'pdf-flatten':'Flatten PDF Forms',
-};
-try{
-for(const [id,name] of Object.entries(UNCOMMON)){
-  await go(id);
-  await page.getByRole('heading',{name,exact:true,level:1}).waitFor();
-  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),id+' overflows at 393px');
-  await page.screenshot({path:'test-artifacts/demand/'+id+'-393.png'});
-  console.log('PASS '+id+' renders and fits phone');n++;
+// Every catalogued tool loads on a phone, has a heading, fits the viewport and
+// carries a prerendered SEO shell.
+import { startServer, chromium, BASE, catalogue, report, assert } from './_harness.mjs';
+import { mkdir } from 'node:fs/promises';
+
+const server = await startServer();
+const browser = await chromium.launch();
+const { test, finish } = report();
+await mkdir('test-artifacts/demand', { recursive: true });
+try {
+  const tools = await catalogue();
+  const page = await browser.newPage({ viewport: { width: 393, height: 852 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+
+  await test('every tool page loads on a phone without overflow', async () => {
+    for (const tool of tools) {
+      await page.goto(`${BASE}/tools/${tool.id}/`);
+      await page.locator('h1').first().waitFor();
+      const heading = (await page.locator('h1').first().innerText()).trim();
+      assert.ok(heading.length > 0, tool.id + ' has an empty heading');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tool.id + ' overflows at 393px');
+    }
+  });
+
+  await test('tool pages render the PrintFriendly sections', async () => {
+    for (const id of ['pdf-merge', 'pdf-to-excel', 'pdf-editor', 'pdf-reader', 'pdf-sign']) {
+      await page.goto(`${BASE}/tools/${id}/`);
+      const text = await page.locator('main').innerText();
+      assert.ok(/How to use/i.test(text), id + ' has a how-to section');
+      assert.ok(/Good to know/i.test(text), id + ' has a good-to-know section');
+      assert.ok(/Frequently asked questions/i.test(text), id + ' has an FAQ');
+      assert.ok(/At a glance/i.test(text), id + ' has the at-a-glance card');
+    }
+  });
+
+  await test('prerendered tool pages carry a unique title and schema', async () => {
+    for (const tool of tools) {
+      const html = await (await fetch(`${BASE}/tools/${tool.id}/`)).text();
+      assert.ok(html.includes(`<title>${tool.name.replace(/&/g, '&amp;')} | Deepak's Tool</title>`), tool.id + ' static title');
+      assert.ok(html.includes('WebApplication'), tool.id + ' schema');
+    }
+  });
+
+  await test('no uncaught errors while visiting every tool', async () => {
+    assert.deepEqual(errors, []);
+  });
+  await page.close();
+} finally {
+  await browser.close();
+  server?.kill();
 }
-// Static prerender carries each new tool's SEO shell.
-for(const [id,name] of Object.entries(UNCOMMON)){
-  const html=await(await fetch(base+'/tools/'+id+'/')).text();
-  assert.ok(html.includes('<title>'+name.replace(/&/g,'&amp;')+" | Deepak's Tool</title>"),id+' static title');
-  assert.ok(html.includes('WebApplication'),id+' schema');
-}
-console.log('PASS uncommon tools have static SEO shells');n++;
-// Every catalogued tool page loads with a non-empty heading and no overflow.
-const catalog=JSON.parse(await readFile('dist/catalog.json','utf8'));
-const all=(catalog.tools||catalog).map(t=>t.id);
-assert.equal(all.length ,50,'catalogue holds exactly the 50 curated tools');
-for(const id of all){
-  await go(id);
-  const h1=await page.locator('h1').first().innerText();
-  assert.ok(h1.trim().length>0,id+' has an empty heading');
-  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),id+' overflows at 393px');
-}
-console.log('PASS all 50 curated tools load on a phone viewport');n++;
-// The homepage workbench routes a dropped PDF to the new redactor.
-await page.goto(base+'/');
-await page.locator('input[type=file]').first().setInputFiles({name:'doc.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 minimal')});
-await page.getByRole('button',{name:'True PDF Redactor',exact:true}).waitFor();
-console.log('PASS workbench offers the redactor for a dropped PDF');n++;
-assert.deepEqual(errors,[]);console.log('PASS no uncaught errors');n++;
-}finally{await browser.close();server?.kill();}console.log(`${n} demand checks passed`);
+finish();

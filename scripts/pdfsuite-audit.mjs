@@ -24,8 +24,11 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1200, height: 900 }, acceptDownloads: true });
 const errors = []; page.on('pageerror', e => errors.push(e.message));
 let n = 0; const fails = [];
-async function t(name, fn) { if (process.env.AUDIT_ONLY && !new RegExp(process.env.AUDIT_ONLY).test(name)) return; try { await fn(); console.log('PASS ' + name); n++; } catch (e) { fails.push(name); console.log('FAIL ' + name + ': ' + String(e.message).slice(0, 300)); } }
-const go = async id => { await page.goto(`${base}/tools/${id}/`); await page.locator('input[type=file]').first().waitFor({ state: 'attached' }); };
+// Tools removed in the PrintFriendly rebuild are skipped loudly, not silently.
+const LIVE = new Set(JSON.parse(await readFile('dist/catalog.json', 'utf8')).map(t => t.id));
+class Skip extends Error {}
+async function t(name, fn) { if (process.env.AUDIT_ONLY && !new RegExp(process.env.AUDIT_ONLY).test(name)) return; try { await fn(); console.log('PASS ' + name); n++; } catch (e) { if (e instanceof Skip) { console.log('SKIP ' + name + ' (' + e.message + ')'); return; } fails.push(name); console.log('FAIL ' + name + ': ' + String(e.message).slice(0, 300)); } }
+const go = async id => { if (!LIVE.has(id)) throw new Skip('tool removed in the PrintFriendly rebuild: ' + id); await page.goto(`${base}/tools/${id}/`); await page.locator('input[type=file]').first().waitFor({ state: 'attached' }); };
 const up = async (buf, name = 'in.pdf', mime = 'application/pdf') => { await page.locator('input[type=file]').first().setInputFiles({ name, mimeType: mime, buffer: buf }); await page.getByText(name).first().waitFor(); };
 const dl = async (btn, ms = 60000) => { const p = page.waitForEvent('download', { timeout: ms }); await page.getByRole('button', { name: btn }).click(); const d = await p; const path = '/tmp/audit-' + Date.now() + '-' + d.suggestedFilename(); await d.saveAs(path); return { path, name: d.suggestedFilename(), buf: await readFile(path) }; };
 const dl2 = async (run, get, ms = 90000) => { await page.getByRole('button', { name: run }).click(); await page.getByRole('button', { name: get }).first().waitFor({ timeout: ms }); return dl(get); };

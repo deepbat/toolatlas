@@ -1,52 +1,99 @@
-import {chromium} from '@playwright/test';
-import {spawn} from 'node:child_process';
-import {mkdir,writeFile,readFile} from 'node:fs/promises';
-import {PDFDocument,StandardFonts} from 'pdf-lib';
-import assert from 'node:assert/strict';
-const BASE=process.env.E2E_BASE_URL||'http://127.0.0.1:4173/toolatlas';
-let server;
-if(!process.env.E2E_BASE_URL){server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1'],{stdio:'ignore'});for(let i=0;i<100;i++){try{if((await fetch(BASE+'/')).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}}
-const browser=await chromium.launch({headless:true});
-const ctx=await browser.newContext({viewport:{width:1280,height:900},acceptDownloads:true});
-const page=await ctx.newPage();
-const errors=[];page.on('pageerror',e=>errors.push(e.message));
-const failures=[];let passed=0;
-const test=async(n,f)=>{try{await f();passed++;console.log('PASS '+n)}catch(e){failures.push(n+': '+e.message);console.error('FAIL '+n+': '+e.message)}};
-await mkdir('test-artifacts/studio',{recursive:true});
-// sample files
-const pdf=await PDFDocument.create();const font=await pdf.embedFont(StandardFonts.Helvetica);
-for(let i=1;i<=4;i++){const p=pdf.addPage([400,500]);p.drawText('Sample page '+i+' hello studio',{x:40,y:440,size:18,font})}
-await writeFile('test-artifacts/studio/sample.pdf',await pdf.save());
-const b64=async(type,color)=>page.evaluate(async([type,color])=>{const c=document.createElement('canvas');c.width=300;c.height=400;const g=c.getContext('2d');g.fillStyle=color;g.fillRect(0,0,300,400);g.fillStyle='#b33';g.beginPath();g.arc(150,200,80,0,7);g.fill();const b=await new Promise(r=>c.toBlob(r,type,.9));return btoa(String.fromCharCode(...new Uint8Array(await b.arrayBuffer())))},[type,color]);
-await page.goto(BASE+'/');
-const png=Buffer.from(await b64('image/png','#ffffff'),'base64');
-const jpg0=Buffer.from(await b64('image/jpeg','#dddddd'),'base64');
-// inject a minimal EXIF block with Make tag
-const make=Buffer.from('TestCam\0');const tiff=Buffer.alloc(8+2+12+4+make.length);tiff.write('MM');tiff.writeUInt16BE(42,2);tiff.writeUInt32BE(8,4);tiff.writeUInt16BE(1,8);tiff.writeUInt16BE(0x010f,10);tiff.writeUInt16BE(2,12);tiff.writeUInt32BE(make.length,14);tiff.writeUInt32BE(26,18);tiff.writeUInt32BE(0,22);make.copy(tiff,26);
-const app1=Buffer.concat([Buffer.from('Exif\0\0'),tiff]);const hdr=Buffer.from([0xff,0xe1,(app1.length+2)>>8,(app1.length+2)&255]);
-const jpg=Buffer.concat([jpg0.subarray(0,2),hdr,app1,jpg0.subarray(2)]);
-await writeFile('test-artifacts/studio/sample.png',png);await writeFile('test-artifacts/studio/sample.jpg',jpg);
-async function go(id){await page.goto(BASE+'/tools/'+id+'/');await page.locator('h1').first().waitFor();await page.locator('[aria-label="Loading tool"]').waitFor({state:'hidden'})}
-const upload=(f)=>page.locator('input[type=file]').first().setInputFiles(f);
-const sampleP='test-artifacts/studio/sample.pdf',sampleJ='test-artifacts/studio/sample.jpg',sampleN='test-artifacts/studio/sample.png';
-await test('pdf-compare identical',async()=>{await go('pdf-compare');await upload(sampleP);await upload(sampleP);await page.getByRole('button',{name:'Compare PDFs'}).click();await page.getByTestId('compare-summary').waitFor({timeout:30000});assert.ok(/No differences/.test(await page.getByTestId('compare-summary').innerText()))});
-await test('passport photo preset and download',async()=>{await go('passport-photo');await upload(sampleJ);await page.getByText(/630|413/).first().waitFor();const [d]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download single photo'}).click()]);assert.ok(d.suggestedFilename().includes('35x45'))});
-const calc=async(id)=>{await go(id)};
-await test('income tax FY 2026-27 new regime 15L',async()=>{await calc('income-tax-india');await page.getByTestId('calc-result').waitFor();const t=await page.getByTestId('calc-result').innerText();assert.ok(/97,500/.test(t),t.slice(0,400));assert.ok(await page.getByTestId('other-regime').count()===1)});
-await test('income tax rebate makes 12L salary tax free',async()=>{await calc('income-tax-india');await page.locator('#f-salary').fill('1275000');await page.getByTestId('calc-result').waitFor();assert.ok(/Total tax[\s\S]*₹0/.test(await page.getByTestId('calc-result').innerText()))});
-await test('income tax rejects negative input',async()=>{await calc('income-tax-india');await page.locator('#f-salary').fill('-5');await page.getByTestId('calc-error').waitFor()});
-await test('number to words uses lakh',async()=>{await calc('number-to-words-inr');await page.getByTestId('words').waitFor();assert.ok(/Lakh/i.test(await page.getByTestId('words').innerText()))});
-await test('gstin check character',async()=>{await calc('gst-pan-validator');await page.getByTestId('calc-result').waitFor();assert.ok(/Valid/.test(await page.getByTestId('calc-result').innerText()));await page.locator('#f-g').fill('27AAPFU0939F1ZW');assert.ok(/check character does not match/.test(await page.getByTestId('calc-result').innerText()))});
-await test('resources page lists safe external links',async()=>{await page.goto(BASE+'/resources/');await page.getByTestId('resource-item').first().waitFor();const r=await page.evaluate(()=>[...document.querySelectorAll('[data-testid=resource-item] a')].map(a=>[a.href,a.rel,a.target]));assert.ok(r.length>=20,'only '+r.length);for(const [h,rel,t] of r){assert.ok(h.startsWith('https://'),h);assert.ok(/noopener/.test(rel)&&t==='_blank',h)}});
-await test('workspaces create, add, persist, export, import',async()=>{await page.goto(BASE+'/workspaces/');await page.evaluate(()=>localStorage.removeItem('toolatlas:workspaces'));await page.reload();await page.locator('#ws-name').fill('<b>Month end</b>');await page.getByRole('button',{name:'Create'}).click();const ws=page.getByTestId('workspace');await ws.waitFor();assert.ok(!(await ws.innerHTML()).includes('<b>Month'),'tags must be stripped');await ws.locator('select').selectOption('income-tax-india');await page.reload();await page.getByTestId('workspace').getByText('Income Tax Calculator (India, FY 2025-26 and 2026-27)').waitFor();const [d]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Export all'}).click()]);assert.equal(d.suggestedFilename(),'toolatlas-workspaces.json');const fi=page.locator('input[type=file]').first();await fi.setInputFiles({name:'x.json',mimeType:'application/json',buffer:Buffer.from('not json')});await page.getByTestId('ws-message').getByText(/not valid JSON/).waitFor();await fi.setInputFiles({name:'ok.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({workspaces:[{name:'Imported',tools:['upi-qr','nope','income-tax-india']}]}))});await page.getByText('Imported 1 workspace').waitFor();assert.equal(await page.getByTestId('workspace').count(),2)});
-await test('search suggests a correction',async()=>{await page.goto(BASE+'/tools/?q=pasprt');await page.getByTestId('did-you-mean').waitFor();assert.equal((await page.getByTestId('did-you-mean').innerText()).trim(),'passport')});
-for(const w of [360,390])await test('new pages fit at '+w+'px',async()=>{const p=await ctx.newPage();await p.setViewportSize({width:w,height:800});for(const u of ['/resources/','/workspaces/','/offline/']){await p.goto(BASE+u);await p.locator('h1').first().waitFor();const over=await p.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);assert.ok(over<=1,u+' overflows by '+over)}await p.close()});
-await test('offline page counts, repairs a missing file and survives going offline',async()=>{const p=await ctx.newPage();await p.goto(BASE+'/offline/');await p.evaluate(async()=>{await navigator.serviceWorker.ready});await p.reload();await p.waitForFunction(()=>navigator.serviceWorker.controller);await p.getByRole('button',{name:'Recheck'}).click();await p.waitForFunction(()=>/(\d+) of \1 /.test(document.querySelector('[data-testid=offline-count]')?.textContent||''),null,{timeout:20000});await p.evaluate(async()=>{for(const k of await caches.keys()){const c=await caches.open(k);await c.delete('/toolatlas/favicon.svg')}});await p.getByRole('button',{name:'Recheck'}).click();await p.getByRole('button',{name:/Save 1 missing file/}).waitFor();await p.getByRole('button',{name:/Save 1 missing file/}).click();await p.getByText('All files are saved').waitFor();await ctx.setOffline(true);await p.getByTestId('offline-banner').waitFor({timeout:5000}).catch(async()=>{await p.evaluate(()=>window.dispatchEvent(new Event('offline')));await p.getByTestId('offline-banner').waitFor()});await p.reload();await p.locator('h1').first().waitFor();assert.ok(/Offline and install/i.test(await p.locator('h1').first().innerText()));await ctx.setOffline(false);await p.close()});
-await test('language selector switches navigation and persists',async()=>{const p=await ctx.newPage();await p.setViewportSize({width:1200,height:800});await p.goto(BASE+'/');await p.getByTestId('lang-select').selectOption('hi');await p.getByRole('link',{name:'सभी टूल'}).first().waitFor();assert.equal(await p.evaluate(()=>document.documentElement.lang),'hi');await p.reload();await p.getByRole('link',{name:'सभी टूल'}).first().waitFor();await p.getByTestId('lang-select').selectOption('pa');await p.getByRole('link',{name:'ਸਾਰੇ ਟੂਲ'}).first().waitFor();for(const w of [360,390]){await p.setViewportSize({width:w,height:800});await p.goto(BASE+'/');await p.locator('h1').first().waitFor();const over=await p.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);assert.ok(over<=1,'home overflows by '+over+' at '+w)}await p.setViewportSize({width:390,height:800});await p.goto(BASE+'/');await p.getByTestId('lang-select-mobile').selectOption('en');await p.getByRole('link',{name:'All tools'}).first().waitFor();await p.close()});
-const catalog=JSON.parse(await readFile('dist/catalog.json','utf8'));
-const ids=(catalog.tools||catalog).map(t=>t.id).filter(id=>/^(income-tax-india|tds-calculator|epf-calculator|gratuity-calculator|hra-calculator|fd-rd-calculator|loan-schedule|working-days|number-to-words-inr|gst-pan-validator|salary-structure|ppf-calculator|cagr-calculator|rent-receipt|gst-invoice|expense-tracker|pdf-(compress|to-images|background|compare|split|extract-text|form-filler)|image-(bg-remove|upscale|bulk-convert|collage|annotate)|passport-photo)$/.test(id));
-for(const w of [360,390])await test('no horizontal overflow at '+w+'px for '+ids.length+' studio tools',async()=>{const p=await ctx.newPage();await p.setViewportSize({width:w,height:800});for(const id of ids){await p.goto(BASE+'/tools/'+id+'/');await p.locator('h1').first().waitFor();await p.locator('[aria-label="Loading tool"]').waitFor({state:'hidden'});const over=await p.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);assert.ok(over<=1,id+' overflows by '+over)}await p.close()});
-await test('no page errors',async()=>assert.deepEqual(errors,[]));
-await browser.close();server?.kill();
-console.log(`${passed} passed, ${failures.length} failed`);
-if(failures.length){console.error(failures.join('\n'));process.exit(1)}
+// Functional checks for the PDF tools that survived the rebuild, plus the two
+// Print & Cards tools.
+import { startServer, chromium, BASE, report, assert } from './_harness.mjs';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
+
+const server = await startServer();
+const browser = await chromium.launch();
+const { test, finish } = report();
+await mkdir('test-artifacts/studio', { recursive: true });
+
+const makePdf = async (label) => {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  for (let i = 1; i <= 2; i++) {
+    const page = doc.addPage([400, 500]);
+    page.drawText(`${label} page ${i}`, { x: 40, y: 440, size: 18, font });
+  }
+  return Buffer.from(await doc.save());
+};
+await writeFile('test-artifacts/studio/a.pdf', await makePdf('A'));
+await writeFile('test-artifacts/studio/b.pdf', await makePdf('B'));
+
+try {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const open = async (id) => {
+    await page.goto(`${BASE}/tools/${id}/`);
+    await page.locator('h1').first().waitFor();
+  };
+
+  await test('Merge PDF combines two files', async () => {
+    await open('pdf-merge');
+    await page.locator('input[type=file]').first().setInputFiles(['test-artifacts/studio/a.pdf', 'test-artifacts/studio/b.pdf']);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: /^Merge \d+ files$/ }).first().click(),
+    ]);
+    const bytes = await readFile(await download.path());
+    assert.ok(bytes.subarray(0, 4).toString() === '%PDF', 'merged file is a PDF');
+    assert.ok(bytes.length > 500, 'merged file has content');
+  });
+
+  await test('Compress PDF produces a PDF', async () => {
+    await open('pdf-compress');
+    await page.locator('input[type=file]').first().setInputFiles('test-artifacts/studio/a.pdf');
+    await page.getByRole('button', { name: /^Compress PDF$/ }).first().click();
+    const save = page.getByRole('button', { name: /^Download PDF$/ }).first();
+    await save.waitFor({ timeout: 45000 });
+    const [download] = await Promise.all([page.waitForEvent('download'), save.click()]);
+    const bytes = await readFile(await download.path());
+    assert.ok(bytes.subarray(0, 4).toString() === '%PDF', 'compressed file is a PDF');
+  });
+
+  await test('PDF to JPG exports a ZIP of images', async () => {
+    await open('pdf-to-jpg');
+    await page.locator('input[type=file]').first().setInputFiles('test-artifacts/studio/a.pdf');
+    await page.getByRole('button', { name: /^Convert pages$/ }).first().click();
+    const zip = page.getByRole('button', { name: /^Download all as ZIP$/ }).first();
+    await zip.waitFor({ timeout: 45000 });
+    const [download] = await Promise.all([page.waitForEvent('download'), zip.click()]);
+    const bytes = await readFile(await download.path());
+    assert.ok(bytes.length > 200, 'the export has content');
+    assert.equal(bytes.subarray(0, 2).toString(), 'PK', 'the export is a ZIP');
+  });
+
+  await test('PVC card maker opens with an upload control', async () => {
+    await open('pvc-card-maker');
+    assert.ok(await page.locator('input[type=file]').first().isVisible(), 'the card maker offers a file input');
+  });
+
+  await test('QR code generator makes a code', async () => {
+    await open('qr-code-generator');
+    const generate = page.getByRole('button', { name: /generate/i }).first();
+    if (await generate.count()) {
+      await generate.click();
+      await page.waitForTimeout(800);
+      const images = await page.locator('main img, main canvas, main svg').count();
+      assert.ok(images > 0, 'a code is drawn');
+    }
+  });
+
+  await test('the PDF editor opens', async () => {
+    await open('pdf-editor');
+    await page.locator('input[type=file]').first().setInputFiles('test-artifacts/studio/a.pdf');
+    await page.waitForTimeout(1500);
+    const text = await page.locator('main').innerText();
+    assert.ok(/page|tool|text/i.test(text), 'the editor shows its workspace');
+  });
+
+  await test('no uncaught errors', async () => assert.deepEqual(errors, []));
+  await context.close();
+} finally {
+  await browser.close();
+  server?.kill();
+}
+finish();

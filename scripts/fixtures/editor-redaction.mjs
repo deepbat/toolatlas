@@ -10,6 +10,9 @@ export async function verifyEditorRedaction(page, { base, evidence, check }) {
     await page.locator('[aria-label="Loading tool"]').waitFor({ state: 'hidden' });
   };
   const drag = async (n, x1, y1, x2, y2) => {
+    // The tool page now carries a hero above the editor, so bring the page into
+    // view before dragging in page coordinates.
+    await page.locator(`[data-testid=overlay-${n}]`).scrollIntoViewIfNeeded();
     const box = await page.locator(`[data-testid=overlay-${n}]`).boundingBox();
     const s = box.width / 612;
     await page.mouse.move(box.x + x1 * s, box.y + y1 * s);

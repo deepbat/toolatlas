@@ -1,267 +1,214 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowUpRight, Mail, Plus, Search } from 'lucide-react';
-import { CATEGORY_MAP, TOOL_MAP } from '../lib/catalog';
-import { matchingTools, storeTransfer } from '../lib/platform';
-import type { ToolMeta } from '../lib/types';
+import { ArrowRight, Check, ShieldCheck, Upload, Wifi } from 'lucide-react';
+import { CATEGORY_MAP, POPULAR_TOOLS, TOOLS } from '../lib/catalog';
 import { ToolGlyph } from '../components/Glyph';
 
-interface Drawer {
-  id: string;
-  num: string;
-  title: string;
-  subtitle: string;
-  ids: string[];
+const QUICK = [
+  ['Compress', 'pdf-compress'],
+  ['Edit', 'pdf-editor'],
+  ['Sign', 'pdf-sign'],
+  ['Merge', 'pdf-merge'],
+  ['Convert', 'pdf-converter'],
+  ['Split', 'pdf-split'],
+] as const;
+
+function routeForFile(name: string): string {
+  const ext = (name.split('.').pop() ?? '').toLowerCase();
+  if (ext === 'pdf') return '/tools/pdf-editor/';
+  if (ext === 'docx') return '/tools/word-to-pdf/';
+  if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') return '/tools/excel-to-pdf/';
+  if (ext === 'pptx') return '/tools/ppt-to-pdf/';
+  if (ext === 'epub') return '/tools/epub-to-pdf/';
+  if (ext === 'mobi') return '/tools/mobi-to-pdf/';
+  if (['jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff', 'heic', 'heif'].includes(ext)) return `/tools/${ext === 'jpeg' ? 'jpg' : ext === 'tif' ? 'tiff' : ext === 'heif' ? 'heic' : ext}-to-pdf/`;
+  return '/tools/pdf-converter/';
 }
 
-
-const DRAWERS: Drawer[] = [
+const FEATURES = [
   {
-    id: 'portal',
-    num: '01',
-    title: 'Portal & Print',
-    subtitle: 'Exact KB limits, PVC cards, clean phone scans, passport sheets and real PDF editing.',
-    ids: [
-      'pvc-card-maker',
-      'doc-flatten-print',
-      'image-target-size',
-      'passport-photo',
-      'signature-maker',
-      'pdf-editor',
-      'pdf-compare',
-      'pdf-form-filler',
-      'pdf-background',
-    ],
+    title: 'Every tool runs on your device',
+    body: 'Most PDF sites take your file, work on a server and delete it later. Here the file is opened, changed and saved in the tab you are already looking at. Nothing is uploaded, so nothing can be kept, reviewed or leaked.',
+    points: ['No upload and no queue', 'Works with the network off', 'Close the tab and the file is gone'],
   },
   {
-    id: 'privacy',
-    num: '02',
-    title: 'Privacy Shield & Local Files',
-    subtitle: 'True PDF redaction, ID masking, face pixelation, EXIF scrubbing, on-device OCR and batch file prep.',
-    ids: [
-      'pdf-redaction-verify',
-      'id-masker',
-      'photo-pixelator',
-      'remove-exif',
-      'image-ocr',
-      'file-converter',
-      'bulk-renamer',
-    ],
+    title: 'A real PDF editor, not a form filler',
+    body: 'Change the words that are already on the page in their own font and size, add text, pictures, highlights and shapes, sign it, and reorder or delete pages. Scans are handled too: add text on top, or run OCR first and edit the result.',
+    points: ['Edit existing text in place', 'Annotate, sign and rearrange pages', 'OCR for scanned paper'],
   },
   {
-    id: 'india',
-    num: '03',
-    title: 'India Desk',
-    subtitle: 'State-wise Bigha/Kanal, CTS-2010 cheque alignment, exam age limits, UPI QR and tax checks.',
-    ids: [
-      'land-area-india',
-      'cheque-overlay',
-      'exam-age-eligibility',
-      'upi-qr',
-      'income-tax-india',
-      'gst-pan-validator',
-      'number-to-words-inr',
-    ],
-  },
-  {
-    id: 'studio',
-    num: '04',
-    title: 'Clever Studio',
-    subtitle: 'Distinctive, out-of-the-box utilities you will not find on generic tool sites.',
-    ids: [
-      'wifi-poster',
-      'screenshot-mockup',
-      'subscription-burn',
-    ],
-  },
-  {
-    id: 'pdf-suite',
-    num: '05',
-    title: 'PDF Suite',
-    subtitle: 'Merge, split, compress, convert, OCR, trim, rotate, watermark, sign, reorder, number, crop, flatten, protect, repair and convert PDFs, entirely on your device.',
-    ids: ['pdf-merge', 'pdf-split', 'pdf-compress', 'pdf-to-images', 'image-to-pdf', 'pdf-extract-text', 'pdf-to-word', 'word-to-pdf', 'excel-to-pdf', 'pdf-ocr', 'pdf-delete-pages', 'pdf-page-organiser', 'pdf-rotate', 'pdf-crop', 'pdf-header-footer', 'pdf-watermark', 'pdf-sign', 'pdf-bates', 'pdf-nup', 'pdf-booklet', 'pdf-flatten', 'pdf-protect', 'pdf-unlock', 'pdf-repair'],
+    title: 'Conversions that keep what matters',
+    body: 'Word and Excel files become vector PDFs with embedded fonts and selectable text, including Hindi and Punjabi. PDFs go back out to Word, Excel, PowerPoint, images or Markdown. Each converter tells you exactly what it keeps and what it leaves behind.',
+    points: ['Selectable text, embedded fonts', 'Print areas and column widths kept', 'Honest notes on every limitation'],
   },
 ];
-
-
-const FILE_KINDS = ['PDF', 'IMAGE', 'CSV', 'DOC', 'XLSX', 'TEXT', 'JSON', 'ZIP'];
-
-const MOST_USED = [
-  'pdf-editor', 'pdf-merge', 'pdf-compress', 'pdf-split', 'image-target-size', 'passport-photo',
-  'pvc-card-maker', 'pdf-unlock', 'image-to-pdf', 'pdf-to-word', 'image-ocr', 'income-tax-india',
-];
-
-function ToolTile({ tool }: { tool: ToolMeta }) {
-  const category = CATEGORY_MAP[tool.category];
-  return (
-    <Link to={`/tools/${tool.id}/`} className="brut brut-hover tool-tile group">
-      <div className="flex items-start gap-3">
-        <ToolGlyph tool={tool} accent={category.accent} className="h-10 w-10 shrink-0 rounded-md" emojiClassName="text-[20px]" />
-        <div className="min-w-0 flex-1">
-          <h3 className="text-[15px] font-extrabold leading-tight text-fg">{tool.name}</h3>
-          <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-muted">{tool.description}</p>
-        </div>
-        <ArrowUpRight className="h-4 w-4 shrink-0 text-fg" aria-hidden="true" />
-      </div>
-    </Link>
-  );
-}
 
 export default function HomePage() {
-  const nav = useNavigate();
-  const [droppedFile, setDroppedFile] = useState<File | null>(null);
-  const [matches, setMatches] = useState<ToolMeta[]>([]);
-  const [query, setQuery] = useState('');
-  const [dragActive, setDragActive] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
+  const [url, setUrl] = useState('');
+  const [drag, setDrag] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
-  const handleFile = (file: File | undefined) => {
+  const openFile = (file: File | undefined) => {
     if (!file) return;
-    setDroppedFile(file);
-    setMatches(matchingTools(file));
+    navigate(routeForFile(file.name));
   };
-
-  const openWithFile = async (toolId: string) => {
-    if (!droppedFile) {
-      nav(`/tools/${toolId}/`);
-      return;
-    }
-    const token = await storeTransfer(toolId, droppedFile);
-    nav(`/tools/${toolId}/?handoff=${token}`);
-  };
-
-  const normalizedQuery = query.trim().toLowerCase();
-  const popular = MOST_USED.map((id) => TOOL_MAP[id]).filter(Boolean);
 
   return (
-    <div className="mx-auto w-full max-w-[1100px] space-y-8 px-4 pb-16 pt-4 sm:space-y-12 sm:px-8 sm:pt-12">
-      <section className="space-y-3 sm:space-y-6">
-        <div className="chip normal-case max-sm:!hidden" style={{ background: 'rgb(var(--yellow))', color: '#111' }}>
-          <span className="mr-2 inline-block h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />
-          Runs in your browser
-        </div>
-        <div>
-          <h1 className="text-[clamp(36px,9vw,84px)]">Everything you need.</h1>
-          <p className="mt-2 text-[clamp(18px,4vw,34px)] font-black uppercase leading-none tracking-tight">
-            Right in your <span className="mark-yellow">browser.</span>
+    <div>
+      {/* hero */}
+      <section className="container-page pt-14 pb-10 text-center sm:pt-20">
+        <p className="label-strong inline-block border-2 border-line bg-[rgb(var(--yellow))] px-3 py-1 text-[#111]">Free · No account · Nothing uploaded</p>
+        <h1 className="mx-auto mt-6 max-w-4xl text-[34px] leading-[0.95] sm:text-[56px] lg:text-[68px]">
+          Print or PDF any web page
+          <br />
+          <span className="text-accent">without the ads.</span>
+        </h1>
+        <p className="mx-auto mt-5 max-w-2xl text-[15px] leading-relaxed text-muted sm:text-base">
+          Then edit, sign, compress or convert it. Every tool runs in your browser, so your files stay on your device.
+        </p>
+      </section>
+
+      {/* two entry cards */}
+      <section className="container-page grid gap-5 pb-14 lg:grid-cols-2">
+        <div className="brut flex flex-col p-6 sm:p-8">
+          <div className="mx-auto grid h-14 w-14 place-items-center rounded-full border-2 border-line bg-[rgb(var(--yellow))]">
+            <span className="text-[22px]" aria-hidden="true">🌐</span>
+          </div>
+          <h2 className="mt-4 text-center text-xl font-extrabold sm:text-2xl">Clean up a web page</h2>
+          <p className="mt-1 text-center text-[13px] text-muted">Paste a link to get the page without the clutter.</p>
+          <form
+            className="mt-5 flex flex-col gap-2 sm:flex-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              navigate(`/clean-a-web-page/${url.trim() ? `?url=${encodeURIComponent(url.trim())}` : ''}`);
+            }}
+          >
+            <input
+              className="min-w-0 flex-1 border-2 border-line bg-surface px-3 py-2.5 text-sm"
+              placeholder="https://example.com/article"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              aria-label="Web page address"
+            />
+            <button type="submit" className="btn-yellow !py-2.5">Go</button>
+          </form>
+          <p className="mt-4 text-center text-[12px] text-muted">
+            Ads, menus and cookie bars are removed. Then print it or save it as a PDF.
           </p>
         </div>
-        <p className="hidden max-w-xl text-[17px] sm:block lg:hidden leading-snug text-soft">
-          PDFs. Images. Calculators. Forms. <strong className="text-fg">All processed directly inside your browser</strong>, your files never leave this device.
-        </p>
-        <div className="hidden flex-wrap gap-3 sm:flex lg:hidden">
-          <Link to="/tools" className="btn-yellow">Browse all tools</Link>
-          <Link to="/contact" className="btn-white"><Mail className="h-4 w-4" aria-hidden="true" />Contact</Link>
+
+        <div
+          className={`brut flex flex-col p-6 transition sm:p-8 ${drag ? 'bg-[rgb(var(--yellow)/0.25)]' : ''}`}
+          onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={(e) => { e.preventDefault(); setDrag(false); openFile(e.dataTransfer.files?.[0]); }}
+        >
+          <div className="mx-auto flex gap-1" aria-hidden="true">
+            {['PDF', 'DOC', 'XLS', 'PPT', 'JPG'].map((k) => (
+              <span key={k} className="chip !bg-[rgb(var(--surface))] !text-[9px]">{k}</span>
+            ))}
+          </div>
+          <h2 className="mt-4 text-center text-xl font-extrabold sm:text-2xl">Work with a file</h2>
+          <p className="mt-1 text-center text-[13px] text-muted">PDFs, Word, Excel, PowerPoint and images.</p>
+          <div className="mt-5 flex flex-col items-center gap-2 sm:flex-row sm:justify-center">
+            <button type="button" className="btn-white" onClick={() => fileRef.current?.click()}>
+              <Upload className="h-4 w-4" /> Choose a file
+            </button>
+            <span className="text-[12px] text-muted">or drop it here</span>
+            <input ref={fileRef} type="file" className="hidden" onChange={(e) => { openFile(e.target.files?.[0]); e.target.value = ''; }} />
+          </div>
+          <div className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-1">
+            {QUICK.map(([label, id]) => (
+              <Link key={id} to={`/tools/${id}/`} className="text-[13px] font-bold text-accent hover:underline">{label}</Link>
+            ))}
+          </div>
         </div>
       </section>
 
-      <nav aria-label="Categories" className="-mt-3 space-y-2 sm:mt-0 sm:space-y-3">
-        <p className="mono text-[11px] font-bold uppercase tracking-wide text-muted">Categories</p>
-        <div className="grid grid-cols-2 gap-2 sm:gap-2.5 sm:grid-cols-5">
-          {DRAWERS.map((d) => (
-            <a key={d.id} href={`#drawer-${d.id}`} className="brut brut-hover flex min-h-[44px] items-center gap-2 p-2.5 text-fg">
-              <span className="mono text-[11px] font-bold">{d.num}</span>
-              <span className="min-w-0 flex-1 text-[13px] font-black leading-tight">{d.title}</span>
-              <span className="text-[11px] font-bold text-muted">{d.ids.length}</span>
-            </a>
+      {/* facts strip */}
+      <section className="border-y-2 border-line bg-raised">
+        <div className="container-page grid gap-4 py-6 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            [<ShieldCheck key="s" className="h-4 w-4" />, 'Nothing uploaded', 'Files stay on your device'],
+            [<Wifi key="w" className="h-4 w-4" />, 'Works offline', 'Install it and keep using it'],
+            [<Check key="c" className="h-4 w-4" />, 'No account', 'No sign-up, no limits, no email'],
+            [<ArrowRight key="a" className="h-4 w-4" />, `${TOOLS.length} tools`, 'Every one free, every one local'],
+          ].map(([icon, title, sub], i) => (
+            <div key={i} className="flex items-center gap-3">
+              <span className="grid h-9 w-9 place-items-center rounded-md border-2 border-line bg-surface">{icon}</span>
+              <div>
+                <p className="text-[13px] font-extrabold uppercase tracking-tight">{title}</p>
+                <p className="text-[12px] text-muted">{sub}</p>
+              </div>
+            </div>
           ))}
         </div>
-      </nav>
-
-      <section
-        aria-label="Drop a file"
-        onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
-        onDragLeave={() => setDragActive(false)}
-        onDrop={(e) => { e.preventDefault(); setDragActive(false); handleFile(e.dataTransfer.files?.[0]); }}
-        className={`drop-card ${dragActive ? 'is-over' : ''}`}
-      >
-        <div className="drop-plus"><Plus className="h-9 w-9" strokeWidth={3} aria-hidden="true" /></div>
-        <h2 className="mt-5 text-[clamp(28px,5vw,40px)] font-black uppercase leading-none tracking-tight">
-          {droppedFile ? droppedFile.name : 'Drop anything'}
-        </h2>
-        <p className="mt-2 text-lg font-bold">
-          {droppedFile ? 'Pick a matching tool below.' : 'Drop a PDF, photo, or CSV here. We\u2019ll figure out what it is.'}
-        </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          {FILE_KINDS.map((k) => <span key={k} className="chip">{k}</span>)}
-        </div>
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <button type="button" className="btn-black" onClick={() => inputRef.current?.click()}>Choose file</button>
-          <span className="mono flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide">
-            <span className="h-2 w-2 rounded-full border-2 border-black bg-emerald-400" aria-hidden="true" />
-            Nothing leaves this device
-          </span>
-        </div>
-        <input ref={inputRef} type="file" className="sr-only" onChange={(e) => handleFile(e.target.files?.[0])} />
-
-        {droppedFile && (
-          <div className="mt-5 space-y-3 rounded-lg border-2 border-black bg-white/80 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-extrabold">Ready for {droppedFile.name}</p>
-              <button type="button" onClick={() => { setDroppedFile(null); setMatches([]); }} className="text-xs font-bold underline">Clear file</button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {matches.length > 0 ? matches.map((tool) => (
-                <button key={tool.id} type="button" onClick={() => void openWithFile(tool.id)} className="btn-white !px-3 !py-1.5 !text-sm">
-                  {tool.name}<ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              )) : (
-                <p className="text-sm">No local tool matches this file type yet. Choose a tool directly below.</p>
-              )}
-            </div>
-          </div>
-        )}
       </section>
 
-      {!normalizedQuery && (
-      <section className="space-y-4">
-        <div>
-          <p className="mono text-[11px] font-bold uppercase tracking-wide text-muted">Most used</p>
-          <h2 className="text-2xl font-black">The tools people reach for every day</h2>
+      {/* popular tools */}
+      <section className="container-page py-16">
+        <h2 className="text-3xl font-black sm:text-4xl">Popular PDF tools</h2>
+        <p className="mt-2 max-w-xl text-sm text-muted">Everything you need to work with PDFs in one place: compress, convert, edit, merge and sign.</p>
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {POPULAR_TOOLS.map((tool) => {
+            const category = CATEGORY_MAP[tool.category];
+            return (
+              <Link key={tool.id} to={`/tools/${tool.id}/`} className="brut brut-hover flex flex-col p-5">
+                <ToolGlyph tool={tool} accent={category.accent} className="h-11 w-11" emojiClassName="text-[20px]" />
+                <h3 className="mt-4 text-[15px] font-extrabold">{tool.name}</h3>
+                <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">{tool.description}</p>
+              </Link>
+            );
+          })}
         </div>
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-          {popular.map((tool) => <ToolTile key={tool.id} tool={tool} />)}
+        <div className="mt-8">
+          <Link to="/pdf-tools" className="btn-black">See all {TOOLS.length} tools <ArrowRight className="h-4 w-4" /></Link>
         </div>
       </section>
-      )}
 
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="relative w-full sm:w-auto sm:min-w-[340px]">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg" aria-hidden="true" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter by job (bigha, cheque, redact, pvc)"
-            aria-label="Filter curated tools"
-            className="w-full py-2.5 pl-10 pr-4 text-sm text-fg"
-          />
-        </div>
-      </div>
-
-      <div className="space-y-10">
-        {DRAWERS.map((drawer, index) => {
-          const items = drawer.ids
-            .map((id) => TOOL_MAP[id])
-            .filter(Boolean)
-            .filter((t) => !normalizedQuery || `${t.name} ${t.description} ${t.keywords.join(' ')}`.toLowerCase().includes(normalizedQuery));
-          if (!items.length) return null;
-          const hues = ['--cat-pdf', '--cat-generators', '--cat-converters', '--cat-image', '--cat-productivity'];
-          return (
-            <section key={drawer.id} id={`drawer-${drawer.id}`} className="cat-block scroll-mt-6" style={{ ['--c' as string]: `var(${hues[index % hues.length]})` }}>
-              <div className="cat-block-head">
-                <span className="num-tag">{drawer.num}</span>
-                <div className="min-w-0">
-                  <h2 className="text-xl font-black leading-tight">{drawer.title}</h2>
-                  <p className="text-[13px] leading-snug text-soft">{drawer.subtitle}</p>
+      {/* everything else */}
+      <section className="border-t-2 border-line">
+        <div className="container-page py-16">
+          <h2 className="text-3xl font-black sm:text-4xl">Everything Deepak&apos;s Tool does</h2>
+          <p className="mt-2 max-w-2xl text-sm text-muted">
+            PDF tools built around one idea: give people cleaner documents without handing their files to a server.
+          </p>
+          <div className="mt-12 space-y-16">
+            {FEATURES.map((feature, i) => (
+              <div key={feature.title} className={`grid items-center gap-8 lg:grid-cols-2 ${i % 2 ? 'lg:[&>*:first-child]:order-2' : ''}`}>
+                <div className="brut bg-[rgb(var(--raised))] p-8">
+                  <div className="grid grid-cols-3 gap-3">
+                    {['🗜️', '✍️', '🖋️', '📊', '🔎', '🔒', '📑', '🧩', '🔓'].map((g, j) => (
+                      <span key={j} className="grid aspect-square place-items-center rounded-md border-2 border-line bg-surface text-[22px]">{g}</span>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <h3 className="text-2xl font-black">{feature.title}</h3>
+                  <p className="mt-3 text-sm leading-relaxed text-muted">{feature.body}</p>
+                  <ul className="mt-5 space-y-2">
+                    {feature.points.map((point) => (
+                      <li key={point} className="flex items-start gap-2 text-[13px] font-semibold">
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-accent" /> {point}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               </div>
-              <div className="grid gap-3.5 p-4 sm:grid-cols-2 lg:grid-cols-3">
-                {items.map((tool) => <ToolTile key={tool.id} tool={tool} />)}
-              </div>
-            </section>
-          );
-        })}
-      </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* closing band */}
+      <section className="border-t-2 border-line bg-[rgb(var(--yellow))]">
+        <div className="container-page flex flex-col items-center gap-4 py-14 text-center text-[#111]">
+          <h2 className="text-3xl font-black sm:text-4xl">Start with the file in front of you.</h2>
+          <p className="max-w-xl text-sm font-semibold">Drop it on any tool. Nothing is uploaded, nothing is kept, and nothing needs an account.</p>
+          <Link to="/pdf-tools" className="btn-black">Browse the tools <ArrowRight className="h-4 w-4" /></Link>
+        </div>
+      </section>
     </div>
   );
 }

@@ -1,20 +1,41 @@
+// Catalogue search regression: every tool is reachable by name, by a keyword and
+// by its collection, and the catalogue stays the size the site claims.
 import assert from 'node:assert/strict';
-import { searchTools, suggestQuery } from '../src/lib/search';
-import { TOOLS, TOOL_MAP } from '../src/lib/catalog';
+import { TOOLS, TOOL_MAP, CATEGORIES, relatedTools } from '../src/lib/catalog';
+import { toolContent } from '../src/lib/tool-content';
 
-const ids = (query: string) => searchTools(query).map((tool) => tool.id);
-assert.equal(searchTools('').length, TOOLS.length, 'empty query returns complete catalogue');
-assert.ok(ids('imge').some((id) => TOOL_MAP[id]?.category === 'image'), 'one-character typo finds image tools');
-assert.ok(ids('photo').includes('passport-photo'), 'photo finds the passport photo maker');
-assert.ok(ids('pdf redact').includes('pdf-redaction-verify'), 'multi-term search finds the PDF redactor');
-assert.ok(ids('tax').includes('income-tax-india'), 'tax finds the India income tax calculator');
-assert.ok(ids('spreadsheet').includes('file-converter'), 'spreadsheet synonym finds the file converter');
-assert.equal(ids('zzqvxx').length, 0, 'unrelated query has no false positives');
-assert.ok(ids('vetan').length > 0, 'Hindi word for salary finds finance tools');
-assert.equal(suggestQuery('pasprt'), 'passport', 'two-letter typo gets a did-you-mean');
-assert.equal(suggestQuery('zzqvxx'), null, 'nonsense gets no suggestion');
-assert.equal(suggestQuery('passport'), null, 'a query with results gets no suggestion');
-assert.ok(ids('वेतन').length > 0, 'Hindi script finds salary tools');
-assert.ok(ids('ਤਨਖਾਹ').length > 0, 'Punjabi script finds salary tools');
-assert.ok(ids('पीडीएफ').some((id) => TOOL_MAP[id]?.category === 'pdf'), 'Hindi PDF finds PDF tools');
-console.log('Search regression checks passed.');
+assert.equal(TOOLS.length, 32, 'the catalogue holds the 32 shipped tools');
+assert.equal(new Set(TOOLS.map((t) => t.id)).size, TOOLS.length, 'tool ids are unique');
+
+for (const tool of TOOLS) {
+  assert.ok(TOOL_MAP[tool.id], `${tool.id} is in the lookup map`);
+  assert.ok(tool.name.trim().length > 0, `${tool.id} has a name`);
+  assert.ok(tool.description.trim().length > 20, `${tool.id} has a real description`);
+  assert.ok(tool.keywords.length >= 3, `${tool.id} has search keywords`);
+  assert.ok(CATEGORIES.some((c) => c.id === tool.category), `${tool.id} has a known collection`);
+  const related = relatedTools(tool);
+  assert.equal(related.length, 3, `${tool.id} offers three related tools`);
+  for (const item of related) assert.notEqual(item.id, tool.id, `${tool.id} does not relate to itself`);
+}
+
+// A word in a tool's name finds it, the way a person would search.
+const find = (query: string) => TOOLS.filter((t) => (t.name + ' ' + t.description + ' ' + t.keywords.join(' ')).toLowerCase().includes(query.toLowerCase()));
+assert.ok(find('merge').some((t) => t.id === 'pdf-merge'), 'merge finds Merge PDF');
+assert.ok(find('compress').some((t) => t.id === 'pdf-compress'), 'compress finds Compress PDF');
+assert.ok(find('sign').some((t) => t.id === 'pdf-sign'), 'sign finds Sign PDF');
+assert.ok(find('word').some((t) => t.id === 'pdf-to-word'), 'word finds the Word converters');
+assert.ok(find('pvc').some((t) => t.id === 'pvc-card-maker'), 'pvc finds the card maker');
+
+// Every tool has page copy, and every collection has at least one tool.
+for (const tool of TOOLS) {
+  const copy = toolContent(tool);
+  assert.ok(copy.bullets.length >= 3, `${tool.id} has bullets`);
+  assert.ok(copy.features.length >= 2, `${tool.id} has feature blocks`);
+  assert.ok(copy.notes.length >= 2, `${tool.id} has notes`);
+  assert.ok(copy.faqs.length >= 2, `${tool.id} has FAQs`);
+}
+for (const category of CATEGORIES) {
+  assert.ok(TOOLS.some((t) => t.category === category.id), `${category.id} has tools`);
+}
+
+console.log(`PASS catalogue of ${TOOLS.length} tools in ${CATEGORIES.length} collections, with related-tool and page-copy coverage`);

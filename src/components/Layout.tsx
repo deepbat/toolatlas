@@ -1,26 +1,11 @@
 import SEO from '../lib/seo';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import OfflineBanner from './OfflineBanner';
-import { LANGS, useT, type Lang } from '../lib/i18n';
-import {
-  Clock, FileText, Globe, Grid2x2, Home, Image as ImageIcon, Mail, Moon, Music, Repeat, Search, Settings,
-  ShieldCheck, Star, Sun, Type, Video, Wrench, Info, WifiOff,
-} from 'lucide-react';
-import { TOOLS } from '../lib/catalog';
-import { SECTIONS, sectionTools, type SectionId } from '../lib/sections';
+import { ChevronDown, Menu, Moon, Sun, X } from 'lucide-react';
+import { CATEGORIES, TOOLS } from '../lib/catalog';
 import { useApp } from '../lib/store';
-import SearchDialog from './SearchDialog';
 
 const GITHUB_URL = 'https://github.com/deepbat/toolatlas';
-
-const SECTION_ICON: Record<SectionId, typeof Home> = {
-  pdf: FileText, image: ImageIcon, video: Video, audio: Music, text: Type, converter: Repeat, web: Globe, utilities: Wrench,
-};
-const SECTION_HUE: Record<SectionId, string> = {
-  pdf: '--cat-pdf', image: '--cat-image', video: '--cat-generators', audio: '--cat-date',
-  text: '--cat-text', converter: '--cat-converters', web: '--cat-internet', utilities: '--cat-productivity',
-};
 
 function Brand({ className = '' }: { className?: string }) {
   return (
@@ -29,7 +14,7 @@ function Brand({ className = '' }: { className?: string }) {
         <i className="rounded-[2px] bg-[#4d6fff]" /><i className="rounded-[2px] bg-[#ff6b5e]" />
         <i className="rounded-[2px] bg-[#ffd84d]" /><i className="rounded-[2px] bg-[#5ce1a3]" />
       </span>
-      <span className="text-[15px] font-black uppercase leading-none tracking-tight text-fg sm:text-[17px] max-[380px]:text-[13px]">Deepak's Tool</span>
+      <span className="text-[15px] font-black uppercase leading-none tracking-tight text-fg sm:text-[17px] max-[380px]:text-[13px]">Deepak&apos;s Tool</span>
     </Link>
   );
 }
@@ -50,143 +35,134 @@ function ThemeToggle() {
   );
 }
 
-function Sidebar({ onSearch }: { onSearch: () => void }) {
-  const { t } = useT();
-  const link = ({ isActive }: { isActive: boolean }) => `side-link${isActive ? ' is-active' : ''}`;
+function ToolsMenu() {
+  const [open, setOpen] = useState(false);
   return (
-    <aside className="shell-side fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col lg:flex" aria-label="Sidebar">
-      <div className="px-4 pb-3 pt-4"><Brand /></div>
-      <div className="px-3 pb-3">
-        <button
-          type="button"
-          onClick={onSearch}
-          className="brut-sm flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold"
-          aria-label="Search tools"
-        >
-          <Search className="h-4 w-4" aria-hidden="true" />
-          <span className="flex-1 text-center">Search everything</span>
-          <span className="kbd inline-flex">Ctrl K</span>
-        </button>
-      </div>
-      <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3 pb-3" aria-label="Primary">
-        <NavLink to="/" end className={link}><Home className="h-4 w-4" />Home</NavLink>
-        <NavLink to="/tools" end className={link}><Grid2x2 className="h-4 w-4" />{t('allTools')}</NavLink>
-        <NavLink to="/recent" className={link}><Clock className="h-4 w-4" />{t('recent')}</NavLink>
-        <NavLink to="/favorites" className={link}><Star className="h-4 w-4" />{t('favourites')}</NavLink>
-        <p className="mono px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-wide text-muted">Tools</p>
-        {SECTIONS.map((section) => {
-          const count = sectionTools(section.id).length;
-          if (!count) return null;
-          const Icon = SECTION_ICON[section.id];
-          return (
-            <NavLink key={section.id} to={`/${section.id}`} className={link}>
-              <span className="cat-icon" style={{ ['--c' as string]: `var(${SECTION_HUE[section.id]})` }}><Icon className="h-3.5 w-3.5" /></span>
-              <span className="flex-1">{section.shortName}</span>
-              <span className="mono text-[11px] font-bold opacity-60">{count}</span>
-            </NavLink>
-          );
-        })}
-      </nav>
-      <div className="space-y-0.5 border-t-2 border-line px-3 py-3">
-        <NavLink to="/contact" className={link}><Mail className="h-4 w-4" />Contact</NavLink>
-        <NavLink to="/privacy" className={link}><ShieldCheck className="h-4 w-4" />Privacy</NavLink>
-        <NavLink to="/offline" className={link}><WifiOff className="h-4 w-4" />{t('offline')}</NavLink>
-        <NavLink to="/settings" className={link}><Settings className="h-4 w-4" />Settings</NavLink>
-        <NavLink to="/about" className={link}><Info className="h-4 w-4" />{t('about')}</NavLink>
-      </div>
-    </aside>
+    <div className="relative" onMouseLeave={() => setOpen(false)}>
+      <button
+        type="button"
+        className="flex items-center gap-1 px-3 py-2 text-sm font-bold hover:text-accent"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        PDF tools <ChevronDown className={`h-3.5 w-3.5 transition ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="absolute left-0 top-full z-40 w-[min(90vw,720px)] brut p-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            {CATEGORIES.map((category) => (
+              <div key={category.id}>
+                <Link to={`/pdf-tools/${category.id}/`} className="label-strong block border-b border-line pb-1 text-accent" onClick={() => setOpen(false)}>
+                  {category.name}
+                </Link>
+                <ul className="mt-1.5 space-y-1">
+                  {TOOLS.filter((t) => t.category === category.id).map((tool) => (
+                    <li key={tool.id}>
+                      <Link to={`/tools/${tool.id}/`} className="block truncate text-[12px] font-semibold text-fg hover:text-accent" onClick={() => setOpen(false)}>
+                        {tool.name}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
-function TabBar({ onSearch }: { onSearch: () => void }) {
-  const { t } = useT();
-  const tab = ({ isActive }: { isActive: boolean }) => 'tab' + (isActive ? ' is-active' : '');
+function Header() {
+  const [menu, setMenu] = useState(false);
+  const link = ({ isActive }: { isActive: boolean }) => `px-3 py-2 text-sm font-bold hover:text-accent${isActive ? ' text-accent' : ''}`;
   return (
-    <nav className="tabbar" aria-label="Mobile">
-      <NavLink to="/" end className={tab}><Home className="h-5 w-5" />Home</NavLink>
-      <NavLink to="/tools" end className={tab}><Grid2x2 className="h-5 w-5" />{t('allTools')}</NavLink>
-      <button type="button" onClick={onSearch} className="tab-search" aria-label="Search tools"><Search className="h-5 w-5" /></button>
-      <NavLink to="/recent" className={tab}><Clock className="h-5 w-5" />Recent</NavLink>
-      <NavLink to="/settings" className={tab}><Settings className="h-5 w-5" />Settings</NavLink>
-    </nav>
+    <>
+      <div className="border-b-2 border-line bg-[rgb(var(--yellow))] px-4 py-2 text-center text-[12px] font-bold text-[#111]">
+        Everything runs in your browser. No uploads, no account, no queue.
+        <a href={`${GITHUB_URL}`} target="_blank" rel="noreferrer" className="ml-2 underline decoration-2 underline-offset-2">Source on GitHub</a>
+      </div>
+      <header className="sticky top-0 z-40 border-b-2 border-line bg-bg/95 backdrop-blur">
+        <div className="container-page flex h-16 items-center justify-between gap-4">
+          <Brand />
+          <nav className="hidden items-center lg:flex" aria-label="Primary">
+            <ToolsMenu />
+            <NavLink to="/pdf-tools" className={link}>All PDF tools</NavLink>
+            <NavLink to="/about" className={link}>About</NavLink>
+            <NavLink to="/faqs" className={link}>FAQs</NavLink>
+            <NavLink to="/contact" className={link}>Contact</NavLink>
+          </nav>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Link to="/pdf-tools" className="btn-yellow hidden !px-3 !py-2 !text-[12px] sm:inline-flex">PDF tools</Link>
+            <button type="button" onClick={() => setMenu((v) => !v)} className="brut-sm flex h-9 w-9 items-center justify-center lg:hidden" aria-label="Toggle navigation" aria-expanded={menu}>
+              {menu ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+        {menu && (
+          <div className="border-t-2 border-line bg-bg lg:hidden">
+            <nav className="container-page grid gap-1 py-3" aria-label="Mobile">
+              <Link to="/pdf-tools" className="py-2 text-sm font-bold" onClick={() => setMenu(false)}>All PDF tools</Link>
+              {CATEGORIES.map((c) => (
+                <Link key={c.id} to={`/pdf-tools/${c.id}/`} className="py-1.5 pl-3 text-[13px] font-semibold text-muted" onClick={() => setMenu(false)}>{c.name}</Link>
+              ))}
+              <Link to="/about" className="py-2 text-sm font-bold" onClick={() => setMenu(false)}>About</Link>
+              <Link to="/faqs" className="py-2 text-sm font-bold" onClick={() => setMenu(false)}>FAQs</Link>
+              <Link to="/contact" className="py-2 text-sm font-bold" onClick={() => setMenu(false)}>Contact</Link>
+            </nav>
+          </div>
+        )}
+      </header>
+    </>
   );
 }
 
 function Footer() {
-  const { t } = useT();
   const year = new Date().getFullYear();
+  const top = ['pdf-merge', 'pdf-split', 'pdf-compress', 'pdf-editor', 'pdf-sign', 'pdf-to-word', 'word-to-pdf', 'pdf-ocr'];
   return (
-    <footer className="border-t-2 border-line bg-raised">
-      <div className="container-page py-14">
-        <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
-          <div>
-            <Brand />
-            <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">
-              Useful tools. Zero friction. A growing atlas of free, privacy-first browser
-              utilities — no accounts, no uploads, no waiting.
-            </p>
-            <p className="mt-4 font-mono text-[10px] uppercase tracking-label text-muted">
-              {TOOLS.length} tools · {SECTIONS.length} categories · 100% local processing
-            </p>
-          </div>
-
-          <div>
-            <h3 className="label text-accent">Explore</h3>
-            <ul className="mt-4 space-y-2.5 text-sm text-muted">
-              <li><Link className="transition hover:text-accent" to="/tools">{t('allTools')}</Link></li>
-              <li><Link className="transition hover:text-accent" to="/categories">{t('categories')}</Link></li>
-              <li><Link className="transition hover:text-accent" to="/favorites">{t('favourites')}</Link></li>
-              <li><Link className="transition hover:text-accent" to="/recent">{t('recent')}</Link></li>
-              <li><Link className="transition hover:text-accent" to="/workspaces">{t('workspaces')}</Link></li>
-              <li><Link className="transition hover:text-accent" to="/resources">{t('freeApps')}</Link></li>
-              <li><Link className="transition hover:text-accent" to="/offline">{t('offline')}</Link></li>
-            </ul>
-          </div>
-
-          <div>
-            <h3 className="label text-accent">Popular</h3>
-            <ul className="mt-4 space-y-2.5 text-sm text-muted">
-              <li><Link className="transition hover:text-accent" to="/tools/pdf-merge">PDF Merge</Link></li>
-              <li><Link className="transition hover:text-accent" to="/tools/pdf-compress">PDF Compressor</Link></li>
-              <li><Link className="transition hover:text-accent" to="/tools/pdf-editor">PDF Editor</Link></li>
-              <li><Link className="transition hover:text-accent" to="/tools/image-to-pdf">Image to PDF</Link></li>
-            </ul>
-          </div>
-
-          <div>
-            <h3 className="label text-accent">Project</h3>
-            <ul className="mt-4 space-y-2.5 text-sm text-muted">
-              <li><Link className="transition hover:text-accent" to="/about">About Deepak's Tool</Link></li>
-              <li><Link className="transition hover:text-accent" to="/settings">Data & Settings</Link></li>
-              <li><Link className="transition hover:text-accent" to="/guides">Practical guides</Link></li>
-              <li><Link className="transition hover:text-accent" to="/privacy">Privacy policy</Link></li>
-              <li><Link className="transition hover:text-accent" to="/contact">Contact & support</Link></li>
-              <li><Link className="transition hover:text-accent" to="/terms">Terms of use</Link></li>
-              <li>
-                <a className="transition hover:text-accent" href={GITHUB_URL} target="_blank" rel="noreferrer">
-                  GitHub repository ↗
-                </a>
-              </li>
-              <li>
-                <a className="transition hover:text-accent" href={`${GITHUB_URL}/blob/main/LICENSE`} target="_blank" rel="noreferrer">
-                  MIT licence
-                </a>
-              </li>
-              <li>
-                <a className="transition hover:text-accent" href={`${GITHUB_URL}/issues/new`} target="_blank" rel="noreferrer">
-                  Report a problem
-                </a>
-              </li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="mt-12 flex flex-col items-start justify-between gap-3 border-t border-line pt-6 font-mono text-[10px] uppercase tracking-label text-muted sm:flex-row sm:items-center">
-          <p>© {year} Deepak's Tool · Built by deepbat · MIT licensed</p>
-          <p className="flex items-center gap-2 text-accent">
-            <span className="h-1.5 w-1.5 animate-pulse-dot bg-accent" aria-hidden="true" />
-            Everything runs in your browser
+    <footer className="mt-20 border-t-2 border-line bg-raised">
+      <div className="container-page grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <Brand />
+          <p className="mt-4 max-w-xs text-[13px] leading-relaxed text-muted">
+            Free PDF and document tools that run inside your browser. Your files never leave your device.
           </p>
+        </div>
+        <div>
+          <h2 className="label-strong text-muted">Popular tools</h2>
+          <ul className="mt-3 space-y-2 text-[13px] font-semibold">
+            {top.map((id) => {
+              const tool = TOOLS.find((t) => t.id === id);
+              return tool ? <li key={id}><Link to={`/tools/${id}/`} className="hover:text-accent">{tool.name}</Link></li> : null;
+            })}
+          </ul>
+        </div>
+        <div>
+          <h2 className="label-strong text-muted">Collections</h2>
+          <ul className="mt-3 space-y-2 text-[13px] font-semibold">
+            {CATEGORIES.map((c) => (
+              <li key={c.id}><Link to={`/pdf-tools/${c.id}/`} className="hover:text-accent">{c.name}</Link></li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <h2 className="label-strong text-muted">The site</h2>
+          <ul className="mt-3 space-y-2 text-[13px] font-semibold">
+            <li><Link to="/about" className="hover:text-accent">About</Link></li>
+            <li><Link to="/faqs" className="hover:text-accent">FAQs</Link></li>
+            <li><Link to="/contact" className="hover:text-accent">Contact</Link></li>
+            <li><Link to="/privacy" className="hover:text-accent">Privacy</Link></li>
+            <li><Link to="/terms" className="hover:text-accent">Terms</Link></li>
+            <li><a href={GITHUB_URL} target="_blank" rel="noreferrer" className="hover:text-accent">GitHub</a></li>
+          </ul>
+        </div>
+      </div>
+      <div className="border-t-2 border-line">
+        <div className="container-page flex flex-wrap items-center justify-between gap-3 py-5 font-mono text-[10px] uppercase tracking-label text-muted">
+          <span>© {year} Deepak&apos;s Tool · {TOOLS.length} tools · Nothing is uploaded</span>
+          <span>Built in the browser</span>
         </div>
       </div>
     </footer>
@@ -194,83 +170,16 @@ function Footer() {
 }
 
 export default function Layout() {
-  const { lang, setLang, t } = useT();
-  const [searchOpen, setSearchOpen] = useState(false);
-  const location = useLocation();
-
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [location.pathname]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      const typing =
-        target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        setSearchOpen(true);
-      } else if (event.key === '/' && !typing) {
-        event.preventDefault();
-        setSearchOpen(true);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  const langSelect = (testId: string, cls: string) => (
-    <select
-      value={lang}
-      onChange={(e) => setLang(e.target.value as Lang)}
-      aria-label={t('language')}
-      data-testid={testId}
-      className={`brut-sm h-9 px-1.5 text-xs font-bold ${cls}`}
-    >
-      {LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-    </select>
-  );
-
+  const { pathname } = useLocation();
+  useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior }); }, [pathname]);
   return (
-    <div className="has-side flex min-h-dvh flex-col">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:border-2 focus:border-line focus:bg-surface focus:px-3 focus:py-2 focus:text-sm"
-      >
-        Skip to content
-      </a>
-
-      <Sidebar onSearch={() => setSearchOpen(true)} />
-
-      <OfflineBanner />
-      <header className="sticky top-0 z-20 border-b-2 border-line bg-bg">
-        <div className="flex h-14 min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-8">
-          <Brand className="lg:hidden" />
-          <div className="mono hidden items-center gap-4 text-[11px] font-bold uppercase tracking-wide lg:flex">
-            <span>Dashboard</span>
-            <span className="h-4 w-0.5 bg-fg" aria-hidden="true" />
-            <span><span className="kbd mr-1.5 inline-flex">Ctrl</span><span className="kbd mr-1.5 inline-flex">K</span>search</span>
-            <span className="text-muted">{TOOLS.length} tools live</span>
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            <span className="mono flex h-9 items-center gap-2 rounded-md border-2 border-line bg-[#5ce1a3] px-2 text-[11px] font-black uppercase tracking-wide text-black shadow-[2px_2px_0_rgb(var(--shadow-c))]">
-              <span className="h-2 w-2 rounded-full border-2 border-black bg-white" aria-hidden="true" />
-              <span className="hidden min-[400px]:inline">Local</span>
-            </span>
-            {langSelect('lang-select', 'hidden lg:block')}
-            {langSelect('lang-select-mobile', 'block w-[100px] lg:hidden')}
-            <ThemeToggle />
-          </div>
-        </div>
-      </header>
-
-      <main id="main" className="flex-1">
-        <SEO /><Outlet />
+    <div className="flex min-h-dvh flex-col">
+      <SEO />
+      <Header />
+      <main className="flex-1">
+        <Outlet />
       </main>
-
       <Footer />
-      <TabBar onSearch={() => setSearchOpen(true)} />
-      <SearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>
   );
 }
