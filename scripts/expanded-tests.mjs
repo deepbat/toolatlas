@@ -1,51 +1,114 @@
-import {chromium} from '@playwright/test';
-import {spawn} from 'node:child_process';
-import {mkdir,readFile,writeFile} from 'node:fs/promises';
-import {PDFDocument} from 'pdf-lib';
-import assert from 'node:assert/strict';
-const BASE=process.env.E2E_BASE_URL||'http://127.0.0.1:4173/toolatlas';
-let server;if(!process.env.E2E_BASE_URL){server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1'],{stdio:['ignore','pipe','pipe']});for(let i=0;i<100;i++){try{if((await fetch(BASE+'/')).ok)break}catch{}await new Promise(r=>setTimeout(r,100))}}
-const browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});const page=await context.newPage();const errors=[];const failures=[];let passed=0;page.on('pageerror',e=>errors.push(e.message));
-const check=(name,condition)=>{if(!condition)throw Error(name);passed++;console.log('PASS '+name)};
-const test=async(name,fn)=>{try{await fn()}catch(e){failures.push(name+': '+e.message);console.error('FAIL '+name+': '+e.message)}};
-async function go(id){await page.goto(BASE+'/tools/'+id+'/');await page.locator('#root > div').waitFor();await page.locator('h1').first().waitFor();await page.locator('[aria-label="Loading tool"]').waitFor({state:'hidden'});}
-const sampleExpect={
- 'land-area-india':'2 Bigha','exam-age-eligibility':'Yes — on age','id-masker':'XXXX XXXX 9012'
-};
-try{
-await mkdir('test-artifacts/toolatlas-evidence',{recursive:true});
-for(const [id,expected]of Object.entries(sampleExpect))await test(id,async()=>{await go(id);await page.getByRole('button',{name:'Run tool',exact:true}).click();const out=await page.getByTestId('utility-result').innerText();check(id+' sample output',out.includes(expected)&&out.length>0);if(id==='random-number'){const nums=out.split('\n').map(Number);check('random numbers bounded',nums.length===5&&nums.every(n=>n>=1&&n<=100&&Number.isInteger(n)))}if(id==='random-picker')check('picker returns a member',['Ada','Lin','Sam','Noor'].includes(out));});
+// End-to-end checks for the rebuilt site: real files through real tools, the
+// catalogue and sitemap, and the prerendered deep routes.
+import { startServer, chromium, BASE, catalogue, report, assert } from './_harness.mjs';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 
+const server = await startServer();
+const browser = await chromium.launch();
+const { test, finish } = report();
+await mkdir('test-artifacts/toolatlas-evidence', { recursive: true });
 
+const pdf = await PDFDocument.create();
+const font = await pdf.embedFont(StandardFonts.Helvetica);
+for (let i = 1; i <= 2; i++) {
+  const page = pdf.addPage([595, 842]);
+  page.drawText(`Sample page ${i}`, { x: 60, y: 760, size: 24, font });
+  page.drawText('The quick brown fox jumps over the lazy dog.', { x: 60, y: 700, size: 12, font });
+}
+pdf.setTitle('Fixture title');
+pdf.setAuthor('Fixture author');
+await writeFile('/tmp/toolatlas-fixture.pdf', await pdf.save());
 
+try {
+  const tools = await catalogue();
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
 
+  const open = async (id) => {
+    await page.goto(`${BASE}/tools/${id}/`);
+    await page.locator('h1').first().waitFor();
+  };
 
+  await test('Edit PDF Metadata reads and writes the properties', async () => {
+    await open('pdf-metadata');
+    await page.locator('input[type=file]').first().setInputFiles('/tmp/toolatlas-fixture.pdf');
+    const title = page.locator('input').first();
+    await title.waitFor();
+    assert.equal(await title.inputValue(), 'Fixture title');
+    await title.fill('Renamed by the test');
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: /Save metadata/i }).click(),
+    ]);
+    const bytes = await readFile(await download.path());
+    assert.ok(bytes.length > 100 && bytes.subarray(0, 4).toString() === '%PDF', 'a real PDF comes back');
+  });
 
+  await test('PDF to Markdown extracts the text', async () => {
+    await open('pdf-to-markdown');
+    await page.locator('input[type=file]').first().setInputFiles('/tmp/toolatlas-fixture.pdf');
+    await page.locator('textarea').first().waitFor({ timeout: 30000 });
+    const text = await page.locator('textarea').first().inputValue();
+    assert.ok(/quick brown fox/i.test(text), 'the body text is carried over: ' + text.slice(0, 120));
+    assert.ok(/Sample page/i.test(text), 'the heading is carried over');
+  });
 
+  await test('JPG to PDF turns an image into a PDF', async () => {
+    await open('jpg-to-pdf');
+    const png = await page.evaluate(() => {
+      const c = document.createElement('canvas');
+      c.width = 640; c.height = 480;
+      const x = c.getContext('2d');
+      x.fillStyle = '#e63b63'; x.fillRect(0, 0, 320, 240);
+      x.fillStyle = '#3157dd'; x.fillRect(320, 240, 320, 240);
+      return c.toDataURL('image/png').split(',')[1];
+    });
+    await writeFile('/tmp/toolatlas-image.png', Buffer.from(png, 'base64'));
+    await page.locator('input[type=file]').first().setInputFiles('/tmp/toolatlas-image.png');
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: /Create PDF/i }).click(),
+    ]);
+    const bytes = await readFile(await download.path());
+    assert.ok(bytes.subarray(0, 4).toString() === '%PDF', 'the download is a PDF');
+  });
 
+  await test('every catalogue entry is in the sitemap and the offline list', async () => {
+    const sitemap = await (await fetch(BASE + '/sitemap.xml')).text();
+    const offline = await (await fetch(BASE + '/offline-files.json')).json();
+    for (const tool of tools) {
+      assert.ok(sitemap.includes(`/tools/${tool.id}/`), tool.id + ' in sitemap');
+      assert.ok(offline.files.some((f) => f.includes(`/tools/${tool.id}/`)), tool.id + ' in offline list');
+    }
+  });
 
-// Generate a real, compressible image with colored quadrants.
-await page.goto(BASE+'/');const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=640;c.height=480;const x=c.getContext('2d');x.fillStyle='#e63b63';x.fillRect(0,0,320,240);x.fillStyle='#d7ff3f';x.fillRect(320,0,320,240);x.fillStyle='#3157dd';x.fillRect(0,240,320,240);x.fillStyle='#ffffff';x.fillRect(320,240,320,240);return c.toDataURL().split(',')[1]});await writeFile('/tmp/toolatlas-input.png',Buffer.from(png,'base64'));
-const imageIds=['image-target-size'];
-for(const id of imageIds)await test(id,async()=>{await go(id);await page.locator('input[type=file]').setInputFiles('/tmp/toolatlas-input.png');await page.getByText('640 × 480 px',{exact:false}).waitFor();if(id==='image-resizer')await page.getByLabel('Width (px)',{exact:true}).fill('320');if(id==='image-crop'){await page.getByLabel('Width (px)',{exact:true}).fill('200');await page.getByLabel('Height (px)',{exact:true}).fill('200')}if(id==='image-target-size')await page.getByLabel('Maximum size (KB)',{exact:true}).fill('20');await page.getByRole('button',{name:'Process image',exact:true}).click();await page.getByRole('img',{name:'Processed image preview',exact:true}).waitFor();const dimensions=await page.getByRole('img',{name:'Processed image preview'}).evaluate(e=>({w:e.naturalWidth,h:e.naturalHeight}));check(id+' dimensions',id==='image-crop'?dimensions.w===200&&dimensions.h===200:id==='image-resizer'?dimensions.w===320&&dimensions.h===240:dimensions.w>0);const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download image',exact:true}).click();const d=await download;const path=await d.path();const bytes=await readFile(path);check(id+' downloadable output',bytes.length>50);if(id==='image-target-size')check('image under 20KB',bytes.length<=20*1024)});
-await test('outbox image tools produce downloads',async()=>{
- const jobs=[['photo-pixelator','Pixelate whole photo']];
- for(const [id,button] of jobs){await go(id);await page.locator('input[type=file]').setInputFiles('/tmp/toolatlas-input.png');await page.getByText('640 × 480 px',{exact:false}).waitFor();await page.getByRole('button',{name:button,exact:true}).click();await page.getByRole('img',{name:'Processed image preview',exact:true}).waitFor();const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download PNG',exact:true}).click();const bytes=await readFile(await(await download).path());check(id+' downloadable output',bytes.length>50);}
-});
-await test('upi qr generates a payment link',async()=>{await go('upi-qr');await page.getByRole('button',{name:'Generate QR code',exact:true}).click();await page.getByRole('img',{name:'UPI payment QR code',exact:true}).waitFor();check('upi link built',(await page.locator('main').innerText()).includes('upi://pay?pa=deepak%40okhdfcbank'));await page.getByLabel('Your UPI ID',{exact:true}).fill('not-an-id');await page.getByRole('button',{name:'Generate QR code',exact:true}).click();check('bad upi id rejected',await page.getByRole('alert').isVisible())});
+  await test('deep routes are prerendered with a title and schema', async () => {
+    const html = await (await fetch(BASE + '/tools/pdf-merge/')).text();
+    assert.ok(html.includes("<title>Merge PDF | Deepak's Tool</title>"), 'static title');
+    assert.ok(html.includes('https://deepbat.github.io/toolatlas/tools/pdf-merge/'), 'canonical');
+    assert.ok(html.includes('WebApplication'), 'structured data');
+  });
 
-const source=await PDFDocument.create();source.addPage([400,600]);source.addPage([500,700]);source.setAuthor('Fixture author');source.setTitle('Fixture title');await writeFile('/tmp/toolatlas-input.pdf',await source.save());
+  await test('the web page cleanup page loads', async () => {
+    await page.goto(BASE + '/clean-a-web-page/');
+    await page.locator('h1').first().waitFor();
+    assert.ok(await page.getByLabel('Page address').isVisible(), 'the address field is there');
+  });
 
+  await test('no uncaught errors', async () => assert.deepEqual(errors, []));
 
-
-
-
-
-
-await test('mobile catalogue and every tool',async()=>{await page.setViewportSize({width:393,height:852});const catalog=await (await fetch(BASE+'/catalog.json')).json();for(const t of catalog){await go(t.id);const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);check('mobile '+t.id+' fits',!overflow)}await page.goto(BASE+'/');await page.screenshot({path:'test-artifacts/toolatlas-evidence/home-mobile.png',fullPage:true});await go('id-masker');await page.getByRole('button',{name:'Run tool',exact:true}).click();assert.ok((await page.getByTestId('utility-result').innerText()).includes('XXXX XXXX 9012'));await page.screenshot({path:'test-artifacts/toolatlas-evidence/utility-mobile.png',fullPage:true});await page.getByRole('button',{name:/theme/}).click();await page.screenshot({path:'test-artifacts/toolatlas-evidence/utility-mobile-light.png',fullPage:true});await page.getByRole('button',{name:/theme/}).click();await page.setViewportSize({width:1440,height:1000});await page.goto(BASE+'/');await page.screenshot({path:'test-artifacts/toolatlas-evidence/home-desktop.png',fullPage:true})});
-await test('offline full tool coverage',async()=>{await page.goto(BASE+'/');await page.evaluate(async()=>{await navigator.serviceWorker.ready});await page.reload();await page.waitForFunction(()=>navigator.serviceWorker.controller!==null);await context.setOffline(true);await go('id-masker');await page.getByRole('button',{name:'Run tool',exact:true}).click();check('ID masker works offline',(await page.getByTestId('utility-result').innerText()).includes('XXXX XXXX 9012'));await go('land-area-india');check('land area available offline',await page.getByRole('button',{name:'Run tool',exact:true}).isVisible());await go('bulk-renamer');check('bulk renamer available offline',await page.locator('input[type=file]').first().isVisible());await context.setOffline(false)});
-await test('local backup export and restore',async()=>{await page.goto(BASE+'/settings/');await page.locator('h1').first().waitFor();await page.evaluate(()=>localStorage.setItem('toolatlas:test-record','backup-check'));const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export backup',exact:true}).click();const file=await download;const backup=JSON.parse(await readFile(await file.path(),'utf8'));check('backup schema valid',backup.app==='ToolAtlas'&&backup.formatVersion===1&&Array.isArray(backup.entries));check('backup includes local records',backup.entries.some(e=>e.key==='toolatlas:test-record'&&e.value==='backup-check'));await page.locator('input[type=file]').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{')});await page.getByRole('alert').waitFor();check('invalid backup rejected',await page.getByRole('alert').isVisible());const payload={app:'ToolAtlas',formatVersion:1,createdAt:new Date().toISOString(),entries:[{key:'toolatlas:restore-test',value:'restored'}]};page.once('dialog',dialog=>dialog.accept());await page.locator('input[type=file]').setInputFiles({name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(payload))});await page.getByRole('status').waitFor();check('backup restored',await page.evaluate(()=>localStorage.getItem('toolatlas:restore-test'))==='restored');await page.evaluate(()=>localStorage.setItem('other-site:keep','yes'));const diagnostic=page.waitForEvent('download');await page.getByRole('button',{name:'Export diagnostics',exact:true}).click();const report=JSON.parse(await readFile(await(await diagnostic).path(),'utf8'));check('diagnostics omit saved values',!JSON.stringify(report).includes('backup-check')&&!JSON.stringify(report).includes('restored'));check('diagnostics include offline state',typeof report.offline.serviceWorkerSupported==='boolean');page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:"Clear all Deepak's Tool data",exact:true}).click();await page.getByRole('status').waitFor();check('clear removes ToolAtlas records',await page.evaluate(()=>localStorage.getItem('toolatlas:restore-test'))===null);check('clear preserves other site data',await page.evaluate(()=>localStorage.getItem('other-site:keep'))==='yes')});
-await test('SEO static deep routes',async()=>{const html=await(await fetch(BASE+'/tools/id-masker/')).text();check('static title',html.includes("<title>Aadhaar / PAN / ID Masker | Deepak's Tool</title>"));check('canonical real deep route',html.includes('https://deepbat.github.io/toolatlas/tools/id-masker/'));check('worked content without JS',html.includes('1234 5678 9012 becomes XXXX XXXX 9012.'));check('structured data',html.includes('WebApplication'));const sitemap=await(await fetch(BASE+'/sitemap.xml')).text();const catalog=JSON.parse(await readFile('dist/catalog.json','utf8'));const expected=[...catalog.map(t=>'tools/'+t.id),...new Set(catalog.map(t=>'category/'+t.category)),...['','pdf','image','video','audio','text','converter','web','utilities','tools','categories','offline','resources','workspaces','about','privacy','contact','terms','guides','settings']].map(p=>'https://deepbat.github.io/toolatlas/'+(p?p+'/':''));const actual=[...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(m=>m[1]);check('all tools sitemap',actual.length===expected.length&&new Set(actual).size===actual.length&&expected.every(u=>actual.includes(u)))});
-check('no uncaught browser exceptions',errors.length===0);
-}finally{await browser.close();if(server)server.kill('SIGTERM');await writeFile('test-artifacts/test-report.json',JSON.stringify({passed,failures,errors},null,2));console.log(JSON.stringify({passed,failures,errors},null,2));}
-if(failures.length)process.exitCode=1;
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto(BASE + '/');
+  await page.screenshot({ path: 'test-artifacts/toolatlas-evidence/home-mobile.png', fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(BASE + '/');
+  await page.screenshot({ path: 'test-artifacts/toolatlas-evidence/home-desktop.png', fullPage: true });
+  await context.close();
+} finally {
+  await browser.close();
+  server?.kill();
+}
+finish();

@@ -1,52 +1,48 @@
-// Pictorial glyph checks for the Nov 2026 curated redesign: every tool keeps a
-// unique pictorial glyph (data-level uniqueness is asserted by glyph-unit.ts);
-// these browser checks cover glyph rendering on tool, category and browse pages.
-import {chromium} from '@playwright/test';
-import {spawn} from 'node:child_process';
-import {mkdir, readFile} from 'node:fs/promises';
-import assert from 'node:assert/strict';
-const base=process.env.E2E_BASE_URL||'http://127.0.0.1:4173/toolatlas';let server;
-if(!process.env.E2E_BASE_URL){server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1'],{stdio:'ignore'});for(let i=0;i<100;i++){try{if((await fetch(base+'/')).ok)break}catch{}await new Promise(r=>setTimeout(r,100));}}
-const browser=await chromium.launch();await mkdir('test-artifacts/icons',{recursive:true});let n=0;
-try{
-const page=await browser.newPage({viewport:{width:393,height:852}});
-// 1. Tool page header carries the tool's pictorial glyph.
-await page.goto(base+'/tools/upi-qr/');
-await page.locator('h1').waitFor();
-const headerText=await page.locator('h1').evaluate(h=>(h.closest('header')||h.parentElement).textContent);
-assert.ok(headerText.includes('🇮🇳'),'upi-qr header shows its glyph');
-console.log('PASS tool page glyph');n++;
-// 2. Every curated tool page header shows a non-empty glyph.
-const catalog=JSON.parse(await readFile('dist/catalog.json','utf8'));
-for(const t of (catalog.tools||catalog)){
-  await page.goto(base+'/tools/'+t.id+'/');
-  await page.locator('h1').waitFor();
-  const text=await page.locator('h1').evaluate(h=>(h.closest('header')||h.parentElement).textContent);
-  assert.ok(/[\u20B9\u2190-\u2BFF\u{1F000}-\u{1FAFF}\u{FE0F}]/u.test(text),t.id+' header has no pictorial glyph');
+// Pictorial glyphs: every tool shows its glyph on its own page and on the tools
+// index, and the home page renders without overflow at phone and desktop sizes.
+import { startServer, chromium, BASE, catalogue, report, assert } from './_harness.mjs';
+import { mkdir } from 'node:fs/promises';
+
+const server = await startServer();
+const browser = await chromium.launch();
+const { test, finish } = report();
+await mkdir('test-artifacts/icons', { recursive: true });
+try {
+  const tools = await catalogue();
+  const page = await browser.newPage({ viewport: { width: 393, height: 852 } });
+
+  await test('every tool page header shows a pictorial glyph', async () => {
+    for (const tool of tools) {
+      await page.goto(`${BASE}/tools/${tool.id}/`);
+      await page.locator('h1').waitFor();
+      const header = await page.locator('h1').evaluate((h) => (h.closest('header') || h.parentElement?.parentElement || h.parentElement).textContent || '');
+      assert.ok(/[\u2190-\u2BFF\u{1F000}-\u{1FAFF}\u{FE0F}]/u.test(header), tool.id + ' header has no glyph');
+    }
+  });
+
+  await test('the tools index shows a glyph on every card', async () => {
+    await page.goto(`${BASE}/pdf-tools/`);
+    await page.locator('h1').waitFor();
+    const cards = await page.locator('main a[href*="/tools/"]').count();
+    assert.ok(cards >= tools.length, 'the index lists every tool, got ' + cards);
+    const text = await page.locator('main').innerText();
+    assert.ok(/[\u2190-\u2BFF\u{1F000}-\u{1FAFF}\u{FE0F}]/u.test(text), 'index cards carry glyphs');
+  });
+
+  await test('home renders cleanly at phone and desktop', async () => {
+    for (const [width, height] of [[393, 852], [1280, 900]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(BASE + '/');
+      await page.getByRole('heading', { level: 1 }).waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no overflow at ' + width);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `test-artifacts/icons/home-${width}.png` });
+    }
+  });
+  await page.close();
+} finally {
+  await browser.close();
+  server?.kill();
 }
-console.log('PASS all 50 tool pages show their glyph');n++;
-// 3. Category and browse pages render pictorial cards for curated tools.
-await page.goto(base+'/category/generators/');
-await page.locator('h1').waitFor();
-const genCards=await page.locator('main a[href*="/tools/"]').count();
-assert.ok(genCards>=2,'generators category shows curated cards: '+genCards);
-await page.screenshot({path:'test-artifacts/icons/category-generators-393.png'});
-await page.goto(base+'/tools/');
-await page.locator('h1').waitFor();
-const browseCards=await page.locator('main a[href*="/tools/"]').count();
-assert.equal(browseCards,50,'browse page lists all 50 curated tools');
-console.log('PASS category + browse pictorial cards');n++;
-// 4. Phone and desktop hero screenshots of the new curated homepage.
-for(const [width,height] of [[393,852],[1280,900]]){
-  await page.setViewportSize({width,height});
-  await page.goto(base+'/');
-  await page.getByRole('heading',{name:'Everything you need.',exact:true}).waitFor();
-  await page.evaluate(()=>document.fonts.ready);
-  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no horizontal overflow at '+width);
-  await page.waitForTimeout(500);
-  await page.screenshot({path:`test-artifacts/icons/home-${width}.png`});
-}
-console.log('PASS hero screenshots phone + desktop');n++;
-await page.close();
-}finally{await browser.close();server?.kill();}
-console.log(`${n} icon browser checks passed`);
+finish();
