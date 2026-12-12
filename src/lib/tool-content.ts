@@ -4,6 +4,8 @@ export interface ToolFeature { title: string; body: string }
 export interface ToolFaq { q: string; a: string }
 export interface ToolContent {
   tagline: string;
+  /** A one-line warning shown directly above the tool. */
+  notice?: string;
   bullets: string[];
   features: ToolFeature[];
   notes: ToolFeature[];

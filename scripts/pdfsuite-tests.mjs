@@ -44,7 +44,9 @@ const errors = [];
 page.on('pageerror', e => errors.push(e.message));
 let n = 0;
 const VERB = { 'pdf-delete-pages': 'Delete pages', 'pdf-crop': 'Crop PDF', 'pdf-header-footer': 'Add header or footer', 'pdf-bates': 'Add Bates numbers', 'pdf-nup': 'Combine pages', 'pdf-booklet': 'Make booklet', 'pdf-flatten': 'Flatten forms', 'pdf-rotate': 'Rotate pages', 'pdf-watermark': 'Add watermark', 'pdf-page-organiser': 'Reorder pages', 'pdf-sign': 'Sign PDF', 'pdf-ocr': 'Make searchable', 'pdf-protect': 'Protect PDF', 'pdf-unlock': 'Unlock PDF', 'pdf-repair': 'Repair PDF', 'pdf-to-word': 'Convert to Word' };
+const LIVE = new Set(JSON.parse(await readFile('dist/catalog.json', 'utf8')).map(t => t.id));
 async function run(id, data, setup, check, timeoutMs, raw, keepName) {
+  if (!LIVE.has(id)) { console.log('SKIP ' + id + ' (tool removed in the PrintFriendly rebuild)'); return; }
   await page.goto(`${base}/tools/${id}/`);
   await page.locator('input[type=file]').first().setInputFiles({ name: 'in.pdf', mimeType: 'application/pdf', buffer: data });
   await page.getByText('in.pdf').first().waitFor();
@@ -82,7 +84,7 @@ try {
       console.log('PASS consented repair '+name);n++;
     }
   }
-  {
+  if (LIVE.has('pdf-background')) {
     const source=await makeBackgroundFixture();await page.goto(`${base}/tools/pdf-background/`);
     await page.locator('input[type=file]').first().setInputFiles({name:'background.pdf',mimeType:'application/pdf',buffer:source});
     await page.getByText('background.pdf',{exact:true}).first().waitFor();await chooseRedBackground(page);

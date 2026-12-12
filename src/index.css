@@ -224,7 +224,7 @@ input[type=color] {min-height:46px;padding:4px}button {touch-action:manipulation
 
 
 /* ============================================================ neo-brutalist */
-html { background: rgb(var(--bg)); }
+html { background: rgb(var(--bg)); scroll-padding-top: 5.5rem; }
 body { font-weight: 450; }
 h1 { text-transform: uppercase; font-weight: 900 !important; letter-spacing: -0.045em; line-height: 0.95; }
 h2, h3, h4 { font-weight: 800; letter-spacing: -0.025em; }

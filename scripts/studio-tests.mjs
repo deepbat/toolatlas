@@ -36,7 +36,7 @@ try {
     await page.locator('input[type=file]').first().setInputFiles(['test-artifacts/studio/a.pdf', 'test-artifacts/studio/b.pdf']);
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: /merge/i }).first().click(),
+      page.getByRole('button', { name: /^Merge \d+ files$/ }).first().click(),
     ]);
     const bytes = await readFile(await download.path());
     assert.ok(bytes.subarray(0, 4).toString() === '%PDF', 'merged file is a PDF');
@@ -46,10 +46,10 @@ try {
   await test('Compress PDF produces a PDF', async () => {
     await open('pdf-compress');
     await page.locator('input[type=file]').first().setInputFiles('test-artifacts/studio/a.pdf');
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('button', { name: /compress|download|process|run/i }).first().click(),
-    ]);
+    await page.getByRole('button', { name: /^Compress PDF$/ }).first().click();
+    const save = page.getByRole('button', { name: /^Download PDF$/ }).first();
+    await save.waitFor({ timeout: 45000 });
+    const [download] = await Promise.all([page.waitForEvent('download'), save.click()]);
     const bytes = await readFile(await download.path());
     assert.ok(bytes.subarray(0, 4).toString() === '%PDF', 'compressed file is a PDF');
   });
@@ -57,12 +57,13 @@ try {
   await test('PDF to JPG exports a ZIP of images', async () => {
     await open('pdf-to-jpg');
     await page.locator('input[type=file]').first().setInputFiles('test-artifacts/studio/a.pdf');
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('button', { name: /image|convert|download|export|run/i }).first().click(),
-    ]);
+    await page.getByRole('button', { name: /^Convert pages$/ }).first().click();
+    const zip = page.getByRole('button', { name: /^Download all as ZIP$/ }).first();
+    await zip.waitFor({ timeout: 45000 });
+    const [download] = await Promise.all([page.waitForEvent('download'), zip.click()]);
     const bytes = await readFile(await download.path());
     assert.ok(bytes.length > 200, 'the export has content');
+    assert.equal(bytes.subarray(0, 2).toString(), 'PK', 'the export is a ZIP');
   });
 
   await test('PVC card maker opens with an upload control', async () => {

@@ -122,6 +122,9 @@ export default function ToolPage() {
           <p className="mb-4 inline-block border-2 border-line bg-[rgb(var(--yellow))] px-3 py-1.5 text-[11px] font-bold text-[#111]">
             100% local processing · your inputs and files are not uploaded
           </p>
+          {content.notice && (
+            <p className="mb-4 border-2 border-line bg-raised px-3 py-2 text-[12px] font-semibold">{content.notice}</p>
+          )}
           <Suspense fallback={<ToolSkeleton />}>
             {Component ? <Component key={tool.id} /> : <ToolSkeleton />}
           </Suspense>
