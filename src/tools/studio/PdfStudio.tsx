@@ -661,6 +661,7 @@ function FormFiller() {
 
 const PARTS: Record<string, () => JSX.Element> = {
   'pdf-compress': Compress,
+  'pdf-to-jpg': ToImages,
   'pdf-to-images': ToImages,
   'pdf-background': Background,
   'pdf-compare': Compare,

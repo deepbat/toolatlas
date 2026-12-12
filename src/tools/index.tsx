@@ -1,83 +1,75 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 
-
 const PdfStudio = lazy(() => import('./studio/PdfStudio'));
-const ImageStudio = lazy(() => import('./studio/ImageStudio'));
-const FinanceTools = lazy(() => import('./studio/FinanceTools'));
-const UtilityApp = lazy(() => import('./expanded/UtilityApp'));
-const OutboxApp = lazy(() => import('./outbox/App'));
 const PdfSuite = lazy(() => import('./pdfsuite/Suite'));
+const PdfEditor = lazy(() => import('./pdf-editor/App'));
+const PdfMerge = lazy(() => import('./pdf-merge/App'));
+const PvcCard = lazy(() => import('./new/PvcCard'));
+const QrCode = lazy(() => import('./qr-code-generator/App'));
 
+const PdfMetadata = lazy(() => import('./pftools/PdfMetadata'));
+const PdfConverter = lazy(() => import('./pftools/PdfConverter'));
+const PdfReader = lazy(() => import('./pftools/PdfReader'));
+const ImageToPdf = lazy(() => import('./pftools/ImageToPdf'));
+const PdfToMarkdown = lazy(() => import('./pftools/PdfToMarkdown'));
+const PdfToExcel = lazy(() => import('./pftools/PdfToExcel'));
+const PdfToPpt = lazy(() => import('./pftools/PdfToPpt'));
+const PptToPdf = lazy(() => import('./pftools/PptToPdf'));
+const EpubToPdf = lazy(() => import('./pftools/EpubToPdf'));
+const MobiToPdf = lazy(() => import('./pftools/MobiToPdf'));
+const ScanToPdf = lazy(() => import('./pftools/ScanToPdf'));
 
 /**
- * ToolAtlas 4.0 — Curated 26-Tool Registry (18 signature + 8 uncommon).
- * Drop this file into `src/tools/index.tsx`.
+ * The PrintFriendly tool set, plus the PVC card maker Deepak asked to keep.
+ * Every id here must exist in the catalogue (checked at build time by
+ * registry.check.ts).
  */
 const REGISTRY = {
-  // Portal & Print (8 kept + 2 new)
-  'pvc-card-maker': lazy(() => import('./new/PvcCard')),
-  'image-target-size': lazy(() => import('./exact-kb/App')),
-  'passport-photo': ImageStudio,
-  'signature-maker': lazy(() => import('./new/Signature')),
-  'pdf-editor': lazy(() => import('./pdf-editor/App')),
-  'pdf-compare': PdfStudio,
-  'pdf-form-filler': PdfStudio,
-  'pdf-background': PdfStudio,
-  'pdf-merge': lazy(() => import('./pdf-merge/App')),
-  'image-to-pdf': lazy(() => import('./image-to-pdf/App')),
+  // Convert & Optimize
   'pdf-compress': PdfStudio,
+  'pdf-converter': PdfConverter,
+  'pdf-merge': PdfMerge,
   'pdf-split': PdfStudio,
-  'pdf-to-images': PdfStudio,
-  'pdf-extract-text': PdfStudio,
-  'doc-flatten-print': lazy(() => import('./uncommon/DocFlattenPrint')),
-  'pdf-redaction-verify': lazy(() => import('./uncommon/TruePdfRedactor')),
-  'pdf-delete-pages': PdfSuite,
-  'pdf-crop': PdfSuite,
-  'pdf-header-footer': PdfSuite,
-  'pdf-bates': PdfSuite,
-  'pdf-rotate': PdfSuite,
-  'pdf-watermark': PdfSuite,
-  'pdf-page-organiser': PdfSuite,
-  'pdf-sign': PdfSuite,
   'pdf-ocr': PdfSuite,
-  'pdf-protect': PdfSuite,
-  'pdf-unlock': PdfSuite,
   'pdf-repair': PdfSuite,
+
+  // Convert from PDF
   'pdf-to-word': PdfSuite,
+  'pdf-to-excel': PdfToExcel,
+  'pdf-to-jpg': PdfStudio,
+  'pdf-to-ppt': PdfToPpt,
+  'pdf-to-markdown': PdfToMarkdown,
+
+  // Convert to PDF
   'word-to-pdf': PdfSuite,
   'excel-to-pdf': PdfSuite,
-  'pdf-nup': PdfSuite,
-  'pdf-booklet': PdfSuite,
+  'ppt-to-pdf': PptToPdf,
+  'jpg-to-pdf': ImageToPdf,
+  'png-to-pdf': ImageToPdf,
+  'webp-to-pdf': ImageToPdf,
+  'tiff-to-pdf': ImageToPdf,
+  'heic-to-pdf': ImageToPdf,
+  'epub-to-pdf': EpubToPdf,
+  'mobi-to-pdf': MobiToPdf,
+  'scan-to-pdf': ScanToPdf,
+
+  // View & Edit
+  'pdf-editor': PdfEditor,
+  'pdf-reader': PdfReader,
+  'pdf-watermark': PdfSuite,
+  'pdf-metadata': PdfMetadata,
+
+  // Sign & Security
+  'pdf-sign': PdfSuite,
   'pdf-flatten': PdfSuite,
+  'pdf-unlock': PdfSuite,
+  'pdf-protect': PdfSuite,
 
-
-  // Privacy Shield (4 kept + 2 new)
-  'id-masker': UtilityApp,
-  'photo-pixelator': OutboxApp,
-  'remove-exif': lazy(() => import('./new/ExifStripper')),
-  'bulk-renamer': lazy(() => import('./new/BulkRenamer')),
-  'image-ocr': lazy(() => import('./uncommon/ImageOcr')),
-  'file-converter': lazy(() => import('./uncommon/FileConverter')),
-
-
-  // India Desk (6 kept + 1 new)
-  'land-area-india': UtilityApp,
-  'exam-age-eligibility': UtilityApp,
-  'upi-qr': OutboxApp,
-  'income-tax-india': FinanceTools,
-  'gst-pan-validator': FinanceTools,
-  'number-to-words-inr': FinanceTools,
-  'cheque-overlay': lazy(() => import('./uncommon/ChequeOverlay')),
-
-
-  // Clever Studio (3 new)
-  'screenshot-mockup': lazy(() => import('./uncommon/ScreenshotMockup')),
-  'subscription-burn': lazy(() => import('./uncommon/SubscriptionBurn')),
-  'wifi-poster': lazy(() => import('./uncommon/WifiPoster')),
+  // Print & Cards
+  'pvc-card-maker': PvcCard,
+  'qr-code-generator': QrCode,
 };
 
-
 export const TOOL_COMPONENTS: Record<string, LazyExoticComponent<ComponentType>> = REGISTRY;
-
 
 export default TOOL_COMPONENTS;

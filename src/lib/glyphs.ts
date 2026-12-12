@@ -1,106 +1,73 @@
 import type { CategoryId, ToolMeta } from './types';
 
-
 /**
- * ToolAtlas 4.0 — Unique pictorial glyphs for all 50 curated tools.
- * Drop this file into `src/lib/glyphs.ts`.
+ * One pictorial glyph per tool, each unique, so a tool is recognisable before
+ * its label is read. The glyph unit test locks coverage and uniqueness.
  */
 export const TOOL_GLYPHS: Record<string, string> = {
-  // Portal & Print
-  'pvc-card-maker': '🪪',
-  'image-target-size': '🎯',
-  'passport-photo': '📸',
-  'signature-maker': '✒️',
-  'pdf-editor': '✍️',
-  'pdf-compare': '⚖️',
-  'pdf-form-filler': '📝',
-  'pdf-background': '🧹',
-  'pdf-merge': '🧩',
-  'image-to-pdf': '🏞️',
+  // Convert & Optimize
   'pdf-compress': '🗜️',
+  'pdf-converter': '🔁',
+  'pdf-merge': '🧩',
   'pdf-split': '🪓',
-  'pdf-to-images': '🎞️',
-  'pdf-extract-text': '📃',
-  'doc-flatten-print': '📄',
-  'pdf-redaction-verify': '⬛',
-  'pdf-delete-pages': '🗑️',
-  'pdf-crop': '✂️',
-  'pdf-header-footer': '🔖',
-  'pdf-bates': '🔢',
-  'pdf-rotate': '🔄',
-  'pdf-watermark': '💧',
-  'pdf-page-organiser': '🔀',
-  'pdf-sign': '🖋️',
   'pdf-ocr': '🔎',
-  'pdf-protect': '🔒',
-  'pdf-unlock': '🔓',
   'pdf-repair': '🩹',
+
+  // Convert from PDF
   'pdf-to-word': '📑',
+  'pdf-to-excel': '📊',
+  'pdf-to-jpg': '🎞️',
+  'pdf-to-ppt': '📽️',
+  'pdf-to-markdown': '📝',
+
+  // Convert to PDF
   'word-to-pdf': '📰',
-  'excel-to-pdf': '📊',
-  'pdf-nup': '🔲',
-  'pdf-booklet': '📖',
+  'excel-to-pdf': '🧮',
+  'ppt-to-pdf': '🖥️',
+  'jpg-to-pdf': '🖼️',
+  'png-to-pdf': '🏞️',
+  'webp-to-pdf': '🌐',
+  'tiff-to-pdf': '🗂️',
+  'heic-to-pdf': '📱',
+  'epub-to-pdf': '📚',
+  'mobi-to-pdf': '📖',
+  'scan-to-pdf': '📷',
+
+  // View & Edit
+  'pdf-editor': '✍️',
+  'pdf-reader': '👁️',
+  'pdf-watermark': '💧',
+  'pdf-metadata': '🏷️',
+
+  // Sign & Security
+  'pdf-sign': '🖋️',
   'pdf-flatten': '🧱',
+  'pdf-unlock': '🔓',
+  'pdf-protect': '🔒',
 
-
-  // Privacy Shield
-  'id-masker': '🛡️',
-  'photo-pixelator': '🕶️',
-  'remove-exif': '📍',
-  'bulk-renamer': '🏷️',
-  'image-ocr': '🔤',
-  'file-converter': '🔁',
-
-
-  // India Desk
-  'land-area-india': '🗺️',
-  'exam-age-eligibility': '🎓',
-  'upi-qr': '🇮🇳',
-  'income-tax-india': '🏛️',
-  'gst-pan-validator': '✅',
-  'number-to-words-inr': '₹',
-  'cheque-overlay': '🏦',
-
-
-  // Clever Studio
-  'screenshot-mockup': '🖼️',
-  'subscription-burn': '🔥',
-  'wifi-poster': '📶',
+  // Print & Cards
+  'pvc-card-maker': '🪪',
+  'qr-code-generator': '🔳',
 };
-
 
 export const CATEGORY_GLYPHS: Record<CategoryId, string> = {
-  calculators: '🧮',
-  converters: '🔄',
-  date: '🗓️',
-  finance: '💼',
-  text: '✏️',
-  pdf: '📑',
-  image: '🖼️',
-  video: '🎬',
-  audio: '🎧',
-  file: '📁',
-  productivity: '⚡',
-  developer: '💻',
-  internet: '🌐',
-  generators: '✨',
-  device: '📱',
-  misc: '🧰',
+  'convert-optimize': '⚙️',
+  'from-pdf': '📤',
+  'to-pdf': '📥',
+  'view-edit': '✏️',
+  'sign-security': '🔏',
+  'print-cards': '🎴',
 };
-
 
 export const SECTION_GLYPHS: Record<string, string> = {
-  pdf: '📑',
-  image: '🖼️',
-  video: '🎬',
-  audio: '🎧',
-  text: '✏️',
-  converter: '🔄',
-  web: '🌐',
-  utilities: '🧰',
+  'convert-optimize': '⚙️',
+  'from-pdf': '📤',
+  'to-pdf': '📥',
+  'view-edit': '✏️',
+  'sign-security': '🔏',
+  'print-cards': '🎴',
 };
-
 
 export function glyphFor(tool: ToolMeta): string {
   return TOOL_GLYPHS[tool.id] ?? CATEGORY_GLYPHS[tool.category] ?? '🧰';
-  }
+}

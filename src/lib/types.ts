@@ -1,20 +1,10 @@
 export type CategoryId =
-  | 'calculators'
-  | 'converters'
-  | 'date'
-  | 'finance'
-  | 'text'
-  | 'pdf'
-  | 'image'
-  | 'video'
-  | 'audio'
-  | 'file'
-  | 'productivity'
-  | 'developer'
-  | 'internet'
-  | 'generators'
-  | 'device'
-  | 'misc';
+  | 'convert-optimize'
+  | 'from-pdf'
+  | 'to-pdf'
+  | 'view-edit'
+  | 'sign-security'
+  | 'print-cards';
 
 export type ToolStatus = 'stable' | 'beta';
 
