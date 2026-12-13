@@ -79,7 +79,7 @@ function Header() {
   return (
     <>
       <div className="border-b-2 border-line bg-[rgb(var(--yellow))] px-4 py-2 text-center text-[12px] font-bold text-[#111]">
-        Everything runs in your browser. No uploads, no account, no queue.
+        Every file stays on your device. No uploads, no account, no queue.
         <a href={`${GITHUB_URL}`} target="_blank" rel="noreferrer" className="ml-2 underline decoration-2 underline-offset-2">Source on GitHub</a>
       </div>
       <header className="sticky top-0 z-40 border-b-2 border-line bg-bg/95 backdrop-blur">
@@ -161,7 +161,7 @@ function Footer() {
       </div>
       <div className="border-t-2 border-line">
         <div className="container-page flex flex-wrap items-center justify-between gap-3 py-5 font-mono text-[10px] uppercase tracking-label text-muted">
-          <span>© {year} Deepak&apos;s Tool · {TOOLS.length} tools · Nothing is uploaded</span>
+          <span>© {year} Deepak&apos;s Tool · {TOOLS.length} tools · Files stay on your device</span>
           <span>Built in the browser</span>
         </div>
       </div>
