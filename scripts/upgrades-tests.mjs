@@ -79,6 +79,40 @@ try {
     await own.close();
   });
 
+  await test('a hostile page title cannot inject markup into the print view', async () => {
+    const own = await context.newPage();
+    await own.goto(BASE + '/clean-a-web-page/');
+    await own.getByLabel('Page address').fill('https://example.invalid/article');
+    await own.getByRole('button', { name: /^Go$/ }).click();
+    await own.getByText(/will not let your browser read it/i).waitFor({ timeout: 45000 });
+    // A page whose title and heading carry markup as text, the way an attacker would write it.
+    const hostile = '<html><head><title>&lt;img src=x onerror="window.__xss=1"&gt;</title></head><body>' +
+      '<h1>&lt;img src=x onerror="window.__xss=1"&gt;Safe heading</h1><p>Body copy.</p>' +
+      '<script>window.__xssScript=1<\/script></body></html>';
+    await own.getByLabel(/Paste the page HTML/i).fill(hostile);
+    await own.getByRole('button', { name: /Clean this HTML/i }).click();
+    await own.getByText(/Body copy/).waitFor();
+    assert.equal(await own.evaluate(() => window.__xss), undefined, 'the preview does not run the payload');
+    assert.equal(await own.locator('[onerror]').count(), 0, 'the preview carries no event handler');
+
+    const [popup] = await Promise.all([
+      own.waitForEvent('popup'),
+      own.getByRole('button', { name: /Print or save as PDF/i }).click(),
+    ]);
+    await popup.waitForLoadState('domcontentloaded');
+    const state = await popup.evaluate(() => ({
+      handlers: document.querySelectorAll('[onerror]').length,
+      injected: Array.from(document.scripts).some((s) => (s.textContent ?? '').includes('__xss')),
+      heading: document.querySelector('h1')?.textContent ?? '',
+    }));
+    assert.equal(state.handlers, 0, 'no event handler in the print view');
+    assert.equal(state.injected, false, 'no injected script in the print view');
+    assert.ok(state.heading.includes('<img'), 'the title is shown as text, not markup: ' + state.heading);
+    assert.equal(await popup.evaluate(() => window.__xss), undefined, 'the print view does not run the payload');
+    await popup.close();
+    await own.close();
+  });
+
   await test('the site works offline once the service worker has taken over', async () => {
     await page.goto(BASE + '/');
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });

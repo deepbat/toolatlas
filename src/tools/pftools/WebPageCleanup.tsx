@@ -16,6 +16,9 @@ const PROXIES = [
   { name: 'corsproxy.io', build: (url: string) => `https://corsproxy.io/?url=${encodeURIComponent(url)}` },
 ];
 
+const escapeHtml = (value: string): string =>
+  value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+
 const JUNK = /(^|[-_\s])(ad|ads|advert|banner|promo|sponsor|sidebar|nav|navbar|menu|footer|header|comment|comments|share|social|subscribe|newsletter|popup|modal|cookie|related|recommended|breadcrumb|pagination|toolbar|skip)([-_\s]|$)/i;
 
 function cleanHtml(raw: string, baseUrl: string): { title: string; html: string } {
@@ -133,8 +136,16 @@ export default function WebPageCleanup({ initialUrl = '' }: { initialUrl?: strin
 
   const save = () => {
     if (!page) return;
-    const body = `<article>${page.title ? `<h1>${page.title}</h1>` : ''}${page.html}</article>`;
-    void openPrintView(page.title || 'Clean page', PRINT_CSS, body);
+    // The title and the article both come from another site. Escape the title
+    // and sanitise the whole print fragment before it is written into a new
+    // window, so a hostile page cannot inject markup or script into the print view.
+    const heading = page.title ? `<h1>${escapeHtml(page.title)}</h1>` : '';
+    const fragment = DOMPurify.sanitize(`${heading}${page.html}`, {
+      FORBID_TAGS: ['script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed', 'form', 'input', 'button', 'link', 'meta', 'base', 'noscript'],
+      FORBID_ATTR: ['srcset', 'ping', 'srcdoc', 'formaction', 'action'],
+      ALLOW_DATA_ATTR: false,
+    });
+    void openPrintView(page.title || 'Clean page', PRINT_CSS, `<article>${fragment}</article>`);
   };
 
   return (
