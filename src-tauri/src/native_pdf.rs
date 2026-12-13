@@ -13,7 +13,18 @@ fn safe_stem(name: &str) -> String {
         .map(|c| if c.is_ascii_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '_' })
         .collect();
     let s = s.trim().to_string();
-    let s: String = if s.is_empty() { "document".to_string() } else { s.chars().take(60).collect() };
+    // Long headlines used to be cut mid-word at 60 characters. Keep up to 90 and cut on a space.
+    let s: String = if s.is_empty() {
+        "document".to_string()
+    } else if s.chars().count() > 90 {
+        let head: String = s.chars().take(90).collect();
+        match head.rfind(' ') {
+            Some(at) if at > 50 => head[..at].trim_end().to_string(),
+            _ => head,
+        }
+    } else {
+        s
+    };
     let upper = s.to_ascii_uppercase();
     let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&upper.as_str())
         || ((upper.starts_with("COM") || upper.starts_with("LPT")) && upper.len() == 4 && upper.ends_with(|c: char| c.is_ascii_digit()));

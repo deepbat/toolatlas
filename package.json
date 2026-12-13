@@ -14,7 +14,7 @@
     "test:expanded": "node scripts/expanded-tests.mjs",
     "prebuild": "node scripts/prebuild.mjs",
     "test:search": "tsx scripts/search-tests.ts",
-    "test:unit": "tsx scripts/stream-edit-tests.ts && tsx scripts/glyph-unit.ts && tsx scripts/pvc-unit.ts && tsx scripts/pdfsuite-unit.ts",
+    "test:unit": "tsx scripts/stream-edit-tests.ts && tsx scripts/glyph-unit.ts && tsx scripts/pvc-unit.ts && tsx scripts/pdfsuite-unit.ts && tsx scripts/printname-unit.ts",
     "test:device": "node scripts/device-tests.mjs",
     "test:studio": "node scripts/studio-tests.mjs && node scripts/pdfsuite-tests.mjs && node scripts/pdfsuite-audit.mjs",
     "test:quality": "node scripts/quality-checks.mjs && npm run test:upgrades",

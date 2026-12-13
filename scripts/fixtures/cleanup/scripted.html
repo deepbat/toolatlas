@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scripted story: the body never reaches the DOM</title>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": "Scripted story: the body never reaches the DOM",
+  "articleBody": "Several news sites hand the article to the browser as data and build the page with script. When a reader's copy of the page arrives without that script having run, the article is nowhere in the document tree, and only the structured data still carries the words.\n\nThis fixture stands in for that case. The visible page holds a headline and an empty container, which on its own is far too little to print, while the article body sits in the JSON-LD block above the fold.\n\nThe tool reads the structured copy when the page itself gives up too little text, so the reader still gets an article instead of a blank page. The words here are deliberately ordinary filler so that a word count can tell them apart from the page furniture around them."
+}
+</script>
+</head>
+<body>
+<div class="masthead"><a href="/">Home</a></div>
+<h1>Scripted story: the body never reaches the DOM</h1>
+<div id="root"></div>
+</body>
+</html>

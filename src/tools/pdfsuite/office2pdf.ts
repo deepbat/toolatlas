@@ -16,6 +16,7 @@
 // Page breaks stored in the .docx are honoured in both outputs.
 
 import { sanitizePrintHtml } from './printSanitize';
+import { printFileName } from './printName';
 import DOMPurify from 'dompurify';
 
 export interface RenderedDoc {
@@ -347,7 +348,7 @@ export function openPrintView(title: string, cssHtml: string, bodyHtml: string):
   if (internals?.invoke && localStorage.getItem('toolatlas.nativePdfSave') !== '0') {
     const w = window as unknown as { __nativePdfSave?: { ok: boolean; path?: string; error?: string } };
     delete w.__nativePdfSave;
-    const name = title.replace(/\.[^.]+$/, '') || 'document';
+    const name = printFileName(title);
     // Resolves with the saved file path (the command writes to the Downloads folder, with no save dialog).
     return internals.invoke('save_print_pdf', { html: sanitizePrintHtml(doc('')), name }).then(
       path => { w.__nativePdfSave = { ok: true, path }; return path; },

@@ -2,13 +2,18 @@ import { useState } from 'react';
 import DOMPurify from 'dompurify';
 import { Button, Note, Panel } from '../../components/ui';
 import { openPrintView } from '../pdfsuite/office2pdf';
+import { printFileName } from '../pdfsuite/printName';
 import { Failure } from '../studio/kit';
+import { MIN_ARTICLE_WORDS, extractArticle, type ExtractedArticle } from './cleanPage';
 
 /**
  * Reading a web page is the one job on this site that can involve another
  * server. The browser tries the page directly first. If the site refuses,
  * nothing is sent anywhere until the reader explicitly chooses to send the
  * link to a public proxy, and the page says exactly what that means.
+ *
+ * Whatever comes back goes through extractArticle, and if it finds too little
+ * body text to be the article the tool says so instead of printing a stub.
  */
 const PROXIES = [
   { name: 'AllOrigins', build: (url: string) => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}` },
@@ -18,43 +23,6 @@ const PROXIES = [
 
 const escapeHtml = (value: string): string =>
   value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
-
-const JUNK = /(^|[-_\s])(ad|ads|advert|banner|promo|sponsor|sidebar|nav|navbar|menu|footer|header|comment|comments|share|social|subscribe|newsletter|popup|modal|cookie|related|recommended|breadcrumb|pagination|toolbar|skip)([-_\s]|$)/i;
-
-function cleanHtml(raw: string, baseUrl: string): { title: string; html: string } {
-  const doc = new DOMParser().parseFromString(raw, 'text/html');
-  const base = doc.createElement('base');
-  base.href = baseUrl;
-  doc.head?.appendChild(base);
-  doc.querySelectorAll('script,style,noscript,iframe,svg,form,video,audio,canvas,object,embed').forEach((el) => el.remove());
-  const candidate =
-    doc.querySelector('article') ??
-    doc.querySelector('main') ??
-    doc.querySelector('[role="main"]') ??
-    doc.querySelector('#content, .content, #main, .post, .entry-content') ??
-    doc.body;
-  const title = (doc.querySelector('h1')?.textContent ?? doc.title ?? '').replace(/\s+/g, ' ').trim();
-  if (!candidate) return { title, html: '' };
-  candidate.querySelectorAll('nav,aside,footer,header,form,button').forEach((el) => el.remove());
-  candidate.querySelectorAll('*').forEach((el) => {
-    const marker = `${el.id} ${el.className}`;
-    if (typeof el.className === 'string' && JUNK.test(marker)) el.remove();
-  });
-  candidate.querySelectorAll('a').forEach((a) => {
-    try { a.href = new URL(a.getAttribute('href') ?? '', baseUrl).href; } catch { /* keep as-is */ }
-    a.removeAttribute('target');
-  });
-  candidate.querySelectorAll('img').forEach((img) => {
-    const src = img.getAttribute('src') ?? img.getAttribute('data-src') ?? '';
-    if (!src) { img.remove(); return; }
-    try { img.src = new URL(src, baseUrl).href; } catch { /* keep */ }
-    img.removeAttribute('srcset');
-    img.removeAttribute('loading');
-  });
-  candidate.querySelectorAll('h1').forEach((h, i) => { if (i > 0) h.outerHTML = `<h2>${h.innerHTML}</h2>`; });
-  const html = DOMPurify.sanitize(candidate.innerHTML, { FORBID_TAGS: ['style', 'form', 'input', 'script'], FORBID_ATTR: ['style', 'onerror', 'onload'] });
-  return { title, html };
-}
 
 const PRINT_CSS = `<style>
 :root{color-scheme:light}
@@ -68,7 +36,14 @@ hr{border:0;border-top:1px solid #ddd;margin:20px 0}
 @media print{body{padding:0;max-width:none}a{color:#000}}
 </style>`;
 
-interface CleanPage { title: string; html: string; url: string; via: 'direct' | 'proxy' | 'pasted'; proxy?: string }
+type Via = 'direct' | 'proxy' | 'pasted';
+
+interface CleanPage extends ExtractedArticle { url: string; via: Via; proxy?: string }
+
+const read = (raw: string, baseUrl: string): ExtractedArticle =>
+  extractArticle(new DOMParser().parseFromString(raw, 'text/html'), baseUrl);
+
+const wordsLabel = (words: number): string => `${words} ${words === 1 ? 'word' : 'words'}`;
 
 export default function WebPageCleanup({ initialUrl = '' }: { initialUrl?: string }) {
   const [url, setUrl] = useState(initialUrl);
@@ -77,6 +52,8 @@ export default function WebPageCleanup({ initialUrl = '' }: { initialUrl?: strin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [page, setPage] = useState<CleanPage | null>(null);
+  // The too-short result is kept so the reader can look at it if they want to, but it is never printed unasked.
+  const [thin, setThin] = useState<{ found: ExtractedArticle; via: Via; proxy?: string } | null>(null);
 
   const target = () => {
     const raw = url.trim();
@@ -86,14 +63,18 @@ export default function WebPageCleanup({ initialUrl = '' }: { initialUrl?: strin
   const readDirect = async () => {
     const href = target();
     if (!href || href === 'https://') return;
-    setBusy(true); setError(''); setPage(null); setBlocked(false);
+    setBusy(true); setError(''); setPage(null); setBlocked(false); setThin(null);
     try {
       const res = await fetch(href, { headers: { Accept: 'text/html,application/xhtml+xml' }, mode: 'cors' });
       if (!res.ok) throw Error(`The page answered ${res.status}.`);
-      const text = await res.text();
-      const cleaned = cleanHtml(text, href);
-      if (!cleaned.html.trim()) throw Error('No readable article was found on that page.');
-      setPage({ ...cleaned, url: href, via: 'direct' });
+      const found = read(await res.text(), href);
+      if (found.words < MIN_ARTICLE_WORDS) {
+        setThin({ found, via: 'direct' });
+        setBlocked(true);
+        setError(`Only ${wordsLabel(found.words)} of article text came back from that page, so it was not turned into a PDF.`);
+        return;
+      }
+      setPage({ ...found, url: href, via: 'direct' });
     } catch {
       setBlocked(true);
     } finally {
@@ -103,23 +84,30 @@ export default function WebPageCleanup({ initialUrl = '' }: { initialUrl?: strin
 
   const readThroughProxy = async () => {
     const href = target();
-    setBusy(true); setError(''); setBlocked(false);
+    setBusy(true); setError(''); setBlocked(false); setThin(null);
     let lastError = 'The page could not be reached.';
+    let thin: ExtractedArticle | null = null;
     for (const proxy of PROXIES) {
       try {
         const res = await fetch(proxy.build(href), { headers: { Accept: 'text/html,application/xhtml+xml' } });
         if (!res.ok) { lastError = `${proxy.name} answered ${res.status}.`; continue; }
         const text = await res.text();
         if (text.length < 200) { lastError = `${proxy.name} returned an empty page.`; continue; }
-        const cleaned = cleanHtml(text, href);
-        if (!cleaned.html.trim()) { lastError = 'No readable article was found on that page.'; continue; }
-        setPage({ ...cleaned, url: href, via: 'proxy', proxy: proxy.name });
+        const found = read(text, href);
+        if (!found.html.trim()) { lastError = 'No readable article was found on that page.'; continue; }
+        if (found.words < MIN_ARTICLE_WORDS) {
+          thin = found;
+          lastError = `${proxy.name} returned only ${wordsLabel(found.words)} of article text.`;
+          continue;
+        }
+        setPage({ ...found, url: href, via: 'proxy', proxy: proxy.name });
         setBusy(false);
         return;
       } catch (e) {
         lastError = e instanceof Error ? e.message : 'The page could not be reached.';
       }
     }
+    if (thin) setThin({ found: thin, via: 'proxy' });
     setError(lastError);
     setBlocked(true);
     setBusy(false);
@@ -127,11 +115,20 @@ export default function WebPageCleanup({ initialUrl = '' }: { initialUrl?: strin
 
   const usePasted = () => {
     if (!pasted.trim()) return;
-    const cleaned = cleanHtml(pasted, url.trim() || 'https://example.com/');
-    if (!cleaned.html.trim()) { setError('No readable content was found in the pasted HTML.'); return; }
-    setPage({ ...cleaned, url: url.trim(), via: 'pasted' });
+    const found = read(pasted, url.trim() || 'https://example.com/');
+    if (!found.html.trim()) { setError('No readable content was found in the pasted HTML.'); return; }
+    // Pasted HTML is the reader's own choice, so a short result is shown with a warning rather than refused.
+    setPage({ ...found, url: url.trim(), via: 'pasted' });
     setError('');
     setBlocked(false);
+    setThin(null);
+  };
+
+  const showThin = () => {
+    if (!thin) return;
+    setPage({ ...thin.found, url: target(), via: thin.via, proxy: thin.proxy });
+    setBlocked(false);
+    setError('');
   };
 
   const save = () => {
@@ -145,7 +142,7 @@ export default function WebPageCleanup({ initialUrl = '' }: { initialUrl?: strin
       FORBID_ATTR: ['srcset', 'ping', 'srcdoc', 'formaction', 'action'],
       ALLOW_DATA_ATTR: false,
     });
-    void openPrintView(page.title || 'Clean page', PRINT_CSS, `<article>${fragment}</article>`);
+    void openPrintView(printFileName(page.title || 'Clean page'), PRINT_CSS, `<article>${fragment}</article>`);
   };
 
   return (
@@ -170,7 +167,12 @@ export default function WebPageCleanup({ initialUrl = '' }: { initialUrl?: strin
       </Panel>
 
       {blocked && !page && (
-        <Panel title="This site will not let your browser read it" description="Many sites block a page from being read by another site. You have two ways forward, and neither happens until you choose one.">
+        <Panel
+          title={thin ? 'That page did not give up its article' : 'This site will not let your browser read it'}
+          description={thin
+            ? `The tool could not separate the article from the page around it: only ${wordsLabel(thin.found.words)} of body text came back, which is too little to be the article, so nothing was saved as a PDF.`
+            : 'Many sites block a page from being read by another site. You have two ways forward, and neither happens until you choose one.'}
+        >
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="border border-line bg-surface p-4">
               <h3 className="text-[13px] font-extrabold">Paste the page instead</h3>
@@ -203,11 +205,24 @@ export default function WebPageCleanup({ initialUrl = '' }: { initialUrl?: strin
               </Button>
             </div>
           </div>
+          {thin && (
+            <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+              <p className="text-[12px] text-muted">
+                Some sites keep their text behind script, which this tool cannot run. You can still look at the {wordsLabel(thin.found.words)} that came back.
+              </p>
+              <Button type="button" variant="secondary" onClick={showThin}>Show what came back</Button>
+            </div>
+          )}
         </Panel>
       )}
 
       {page && (
         <Panel title="Preview" description={page.title || page.url}>
+          {page.words < MIN_ARTICLE_WORDS && (
+            <p className="mb-3 border border-danger px-3 py-2 text-[12px] font-semibold text-danger">
+              Only {wordsLabel(page.words)} of article text were found. Check the preview before printing: it may not be the whole article.
+            </p>
+          )}
           <div className="max-h-[60vh] overflow-auto border border-line bg-white p-6 text-[15px] leading-relaxed text-black [&_a]:text-blue-700 [&_a]:underline [&_h1]:mb-4 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:mt-5 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mb-2 [&_h3]:mt-4 [&_h3]:font-semibold [&_img]:my-3 [&_img]:max-w-full [&_li]:mb-1 [&_p]:mb-3 [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5">
             {page.title && <h1>{page.title}</h1>}
             <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(page.html) }} />
@@ -219,7 +234,7 @@ export default function WebPageCleanup({ initialUrl = '' }: { initialUrl?: strin
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Button type="button" onClick={save}>Print or save as PDF</Button>
-            <Button type="button" variant="secondary" onClick={() => { setPage(null); setUrl(''); setBlocked(false); }}>Start over</Button>
+            <Button type="button" variant="secondary" onClick={() => { setPage(null); setUrl(''); setBlocked(false); setThin(null); }}>Start over</Button>
           </div>
         </Panel>
       )}
