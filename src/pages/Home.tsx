@@ -65,7 +65,7 @@ export default function HomePage() {
           <span className="text-accent">without the ads.</span>
         </h1>
         <p className="mx-auto mt-5 max-w-2xl text-[15px] leading-relaxed text-muted sm:text-base">
-          Then edit, sign, compress or convert it. Every tool runs in your browser, so your files stay on your device.
+          Then edit, sign, compress or convert it. Every file is handled in your browser, so it stays on your device.
         </p>
       </section>
 
@@ -93,8 +93,9 @@ export default function HomePage() {
             />
             <button type="submit" className="btn-yellow !py-2.5">Go</button>
           </form>
-          <p className="mt-4 text-center text-[12px] text-muted">
-            Ads, menus and cookie bars are removed. Then print it or save it as a PDF.
+          <p className="mt-4 text-center text-[12px] leading-relaxed text-muted">
+            Your browser fetches the page itself. If the site blocks that, you choose whether to send the link to a public proxy.
+            Ads, menus and cookie bars are removed, then you print it or save it as a PDF.
           </p>
         </div>
 

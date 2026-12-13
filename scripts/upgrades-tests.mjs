@@ -55,15 +55,28 @@ try {
     void png;
   });
 
-  await test('the web-page cleanup refuses an empty address and shows the paste fallback on failure', async () => {
+  await test('the web-page cleanup refuses an empty address', async () => {
     await page.goto(BASE + '/clean-a-web-page/');
     await page.locator('h1').first().waitFor();
     const go = page.getByRole('button', { name: /^Go$/ });
     assert.ok(await go.isDisabled(), 'Go is disabled with an empty address');
-    await page.getByLabel('Page address').fill('not a real address at all');
-    await go.click();
-    await page.getByText(/could not be reached|block/i).first().waitFor({ timeout: 45000 });
-    assert.ok(await page.getByLabel(/Paste the page HTML/i).isVisible(), 'the paste fallback appears');
+  });
+
+  await test('the web cleanup never contacts a proxy before the reader chooses one', async () => {
+    const requests = [];
+    const own = await context.newPage();
+    own.on('request', (r) => { if (/allorigins|codetabs|corsproxy/i.test(r.url())) requests.push(r.url()); });
+    await own.goto(BASE + '/clean-a-web-page/');
+    await own.getByLabel('Page address').fill('https://example.invalid/article');
+    await own.getByRole('button', { name: /^Go$/ }).click();
+    await own.getByText(/will not let your browser read it/i).waitFor({ timeout: 45000 });
+    assert.equal(requests.length, 0, 'no proxy request before the choice: ' + requests.join(', '));
+    assert.ok(await own.getByRole('button', { name: /Send the link to a proxy/i }).isVisible(), 'the proxy option is offered');
+    assert.ok(await own.getByLabel(/Paste the page HTML/i).isVisible(), 'the paste option is offered');
+    await own.getByRole('button', { name: /Send the link to a proxy/i }).click();
+    await own.waitForTimeout(4000);
+    assert.ok(requests.length > 0, 'choosing the proxy does contact one');
+    await own.close();
   });
 
   await test('the site works offline once the service worker has taken over', async () => {

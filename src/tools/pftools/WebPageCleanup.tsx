@@ -4,11 +4,16 @@ import { Button, Note, Panel } from '../../components/ui';
 import { openPrintView } from '../pdfsuite/office2pdf';
 import { Failure } from '../studio/kit';
 
+/**
+ * Reading a web page is the one job on this site that can involve another
+ * server. The browser tries the page directly first. If the site refuses,
+ * nothing is sent anywhere until the reader explicitly chooses to send the
+ * link to a public proxy, and the page says exactly what that means.
+ */
 const PROXIES = [
-  (url: string) => url,
-  (url: string) => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
-  (url: string) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`,
-  (url: string) => `https://corsproxy.io/?url=${encodeURIComponent(url)}`,
+  { name: 'AllOrigins', build: (url: string) => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}` },
+  { name: 'CodeTabs', build: (url: string) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}` },
+  { name: 'corsproxy.io', build: (url: string) => `https://corsproxy.io/?url=${encodeURIComponent(url)}` },
 ];
 
 const JUNK = /(^|[-_\s])(ad|ads|advert|banner|promo|sponsor|sidebar|nav|navbar|menu|footer|header|comment|comments|share|social|subscribe|newsletter|popup|modal|cookie|related|recommended|breadcrumb|pagination|toolbar|skip)([-_\s]|$)/i;
@@ -60,37 +65,60 @@ hr{border:0;border-top:1px solid #ddd;margin:20px 0}
 @media print{body{padding:0;max-width:none}a{color:#000}}
 </style>`;
 
+interface CleanPage { title: string; html: string; url: string; via: 'direct' | 'proxy' | 'pasted'; proxy?: string }
+
 export default function WebPageCleanup({ initialUrl = '' }: { initialUrl?: string }) {
   const [url, setUrl] = useState(initialUrl);
   const [pasted, setPasted] = useState('');
-  const [showPaste, setShowPaste] = useState(false);
+  const [blocked, setBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [page, setPage] = useState<{ title: string; html: string; url: string; via: string } | null>(null);
+  const [page, setPage] = useState<CleanPage | null>(null);
 
-  const load = async () => {
+  const target = () => {
     const raw = url.trim();
-    if (!raw) return;
-    const target = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-    setBusy(true); setError(''); setPage(null);
-    let lastError = '';
+    return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  };
+
+  const readDirect = async () => {
+    const href = target();
+    if (!href || href === 'https://') return;
+    setBusy(true); setError(''); setPage(null); setBlocked(false);
+    try {
+      const res = await fetch(href, { headers: { Accept: 'text/html,application/xhtml+xml' }, mode: 'cors' });
+      if (!res.ok) throw Error(`The page answered ${res.status}.`);
+      const text = await res.text();
+      const cleaned = cleanHtml(text, href);
+      if (!cleaned.html.trim()) throw Error('No readable article was found on that page.');
+      setPage({ ...cleaned, url: href, via: 'direct' });
+    } catch {
+      setBlocked(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const readThroughProxy = async () => {
+    const href = target();
+    setBusy(true); setError(''); setBlocked(false);
+    let lastError = 'The page could not be reached.';
     for (const proxy of PROXIES) {
       try {
-        const res = await fetch(proxy(target), { headers: { Accept: 'text/html,application/xhtml+xml' } });
-        if (!res.ok) { lastError = `The page answered ${res.status}.`; continue; }
+        const res = await fetch(proxy.build(href), { headers: { Accept: 'text/html,application/xhtml+xml' } });
+        if (!res.ok) { lastError = `${proxy.name} answered ${res.status}.`; continue; }
         const text = await res.text();
-        if (text.length < 200) { lastError = 'The page came back empty.'; continue; }
-        const cleaned = cleanHtml(text, target);
+        if (text.length < 200) { lastError = `${proxy.name} returned an empty page.`; continue; }
+        const cleaned = cleanHtml(text, href);
         if (!cleaned.html.trim()) { lastError = 'No readable article was found on that page.'; continue; }
-        setPage({ ...cleaned, url: target, via: proxy === PROXIES[0] ? 'direct' : 'proxy' });
+        setPage({ ...cleaned, url: href, via: 'proxy', proxy: proxy.name });
         setBusy(false);
         return;
       } catch (e) {
         lastError = e instanceof Error ? e.message : 'The page could not be reached.';
       }
     }
-    setError(`${lastError || 'The page could not be reached.'} Many sites block a browser from reading them directly. Try again, or paste the page's HTML below.`);
-    setShowPaste(true);
+    setError(lastError);
+    setBlocked(true);
     setBusy(false);
   };
 
@@ -100,6 +128,7 @@ export default function WebPageCleanup({ initialUrl = '' }: { initialUrl?: strin
     if (!cleaned.html.trim()) { setError('No readable content was found in the pasted HTML.'); return; }
     setPage({ ...cleaned, url: url.trim(), via: 'pasted' });
     setError('');
+    setBlocked(false);
   };
 
   const save = () => {
@@ -118,27 +147,53 @@ export default function WebPageCleanup({ initialUrl = '' }: { initialUrl?: strin
             value={url}
             inputMode="url"
             onChange={(e) => setUrl(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') void load(); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') void readDirect(); }}
             aria-label="Page address"
           />
-          <Button type="button" onClick={() => void load()} disabled={busy || !url.trim()}>{busy ? 'Reading…' : 'Go'}</Button>
+          <Button type="button" onClick={() => void readDirect()} disabled={busy || !url.trim()}>{busy ? 'Reading…' : 'Go'}</Button>
         </div>
-        <div className="mt-3"><Failure error={error} /></div>
-        {showPaste && (
-          <div className="mt-4">
-            <label className="label-strong text-muted" htmlFor="paste-html">Paste the page HTML instead</label>
-            <textarea id="paste-html" value={pasted} onChange={(e) => setPasted(e.target.value)} className="mt-2 h-32 w-full border border-line bg-surface p-3 font-mono text-[11px]" placeholder="<html>…</html>" />
-            <Button type="button" variant="secondary" className="mt-2" onClick={usePasted} disabled={!pasted.trim()}>Clean this HTML</Button>
-          </div>
-        )}
         <p className="mt-3 text-[11px] text-muted">
-          {page?.via === 'direct'
-            ? 'The page was read directly by your browser.'
-            : page?.via === 'proxy'
-              ? 'This site does not let a browser read it directly, so the page was fetched through a public CORS proxy. The cleaning and the PDF happen here.'
-              : 'Your browser cannot read most sites directly. When it cannot, the page is fetched through a public CORS proxy; the cleaning and the PDF still happen on this device.'}
+          Your browser fetches the page itself. Nothing is sent to another service unless you choose it below.
         </p>
+        <div className="mt-3"><Failure error={error} /></div>
       </Panel>
+
+      {blocked && !page && (
+        <Panel title="This site will not let your browser read it" description="Many sites block a page from being read by another site. You have two ways forward, and neither happens until you choose one.">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="border border-line bg-surface p-4">
+              <h3 className="text-[13px] font-extrabold">Paste the page instead</h3>
+              <p className="mt-1 text-[12px] leading-relaxed text-muted">
+                Open the page in your own browser, select all of it, copy, and paste the HTML here. Nothing leaves your device.
+              </p>
+              <textarea
+                value={pasted}
+                onChange={(e) => setPasted(e.target.value)}
+                className="mt-3 h-28 w-full border border-line bg-surface p-2 font-mono text-[11px]"
+                placeholder="<html>…</html>"
+                aria-label="Paste the page HTML"
+              />
+              <Button type="button" variant="secondary" className="mt-2" onClick={usePasted} disabled={!pasted.trim()}>Clean this HTML</Button>
+            </div>
+            <div className="border border-line bg-surface p-4">
+              <h3 className="text-[13px] font-extrabold">Send the link to a public proxy</h3>
+              <p className="mt-1 text-[12px] leading-relaxed text-muted">
+                This hands the address you typed, in full, to a free third-party service that fetches the page for you. It sees the address
+                and the page it returns; this site cannot control what it keeps.
+              </p>
+              <ul className="mt-2 space-y-1 text-[12px] text-muted">
+                {PROXIES.map((p) => <li key={p.name}>· {p.name}</li>)}
+              </ul>
+              <p className="mt-2 text-[12px] font-semibold text-danger">
+                Do not use this for a private, shared or sign-in link: the address can contain a share token or personal query string.
+              </p>
+              <Button type="button" className="mt-3" onClick={() => void readThroughProxy()} disabled={busy}>
+                {busy ? 'Sending…' : 'Send the link to a proxy'}
+              </Button>
+            </div>
+          </div>
+        </Panel>
+      )}
 
       {page && (
         <Panel title="Preview" description={page.title || page.url}>
@@ -146,14 +201,19 @@ export default function WebPageCleanup({ initialUrl = '' }: { initialUrl?: strin
             {page.title && <h1>{page.title}</h1>}
             <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(page.html) }} />
           </div>
+          <p className="mt-3 text-[11px] text-muted">
+            {page.via === 'direct' && 'Read directly by your browser. Nothing was sent to another service.'}
+            {page.via === 'proxy' && `Fetched through ${page.proxy}, because you chose to send the link there.`}
+            {page.via === 'pasted' && 'Built from HTML you pasted. Nothing left your device.'}
+          </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Button type="button" onClick={save}>Print or save as PDF</Button>
-            <Button type="button" variant="secondary" onClick={() => { setPage(null); setUrl(''); }}>Start over</Button>
+            <Button type="button" variant="secondary" onClick={() => { setPage(null); setUrl(''); setBlocked(false); }}>Start over</Button>
           </div>
         </Panel>
       )}
 
-      {!page && (
+      {!page && !blocked && (
         <Note>Ads, menus, sidebars, comment sections and cookie bars are removed, and the article is re-set in a clean reading typeface. Images stay where they were, scaled to the page.</Note>
       )}
     </div>
